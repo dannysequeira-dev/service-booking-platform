@@ -3,7 +3,7 @@ import { Grid, Stack } from "@neshel-ui/layout";
 import { Heading, Paragraph } from "@neshel-ui/typography";
 import Link from "next/link";
 import { ContactDetails } from "@/components/contact";
-import { Alert, Avatar, specialtyNames } from "@/components/ui";
+import { Alert, Avatar } from "@/components/ui";
 import { t } from "@/i18n/es-CR";
 import { formatMoney } from "@/lib/format";
 import { getBusiness, getPublishedProfessionals, getServices } from "@/lib/server";
@@ -54,7 +54,7 @@ export default async function HomePage() {
               </div>
               {p.bio && <p className="app-secondary">{p.bio}</p>}
               <div className="app-row">
-                {specialtyNames(p.specialties).map((name) => <Badge key={name} variant="outline">{name}</Badge>)}
+                {p.specialties.map((name) => <Badge key={name} variant="outline">{name}</Badge>)}
               </div>
             </Card>
           ))}

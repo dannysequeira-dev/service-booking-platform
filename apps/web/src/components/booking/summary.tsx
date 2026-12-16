@@ -10,11 +10,14 @@ export interface SummaryData {
   totalServiceMinutes: number;
   bufferMinutes: number;
   timezone: string;
+  totalPriceMinor?: number | null;
+  currency?: string | null;
 }
 
 /** Customer view: expected service end plus one note about the single preparation buffer. */
 export function AppointmentSummary({ data }: { data: SummaryData }) {
-  const price = totalPrice(data.items);
+  const price =
+    typeof data.totalPriceMinor === "number" && data.currency ? { priceMinor: data.totalPriceMinor, currency: data.currency } : totalPrice(data.items);
   return (
     <>
       <dl className="app-summary">

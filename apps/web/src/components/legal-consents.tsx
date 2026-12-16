@@ -1,15 +1,15 @@
 "use client";
 import Link from "next/link";
 import { t } from "@/i18n/es-CR";
-import { api, asList } from "@/lib/api";
+import { api } from "@/lib/api";
 import type { LegalChoices, LegalDocument, LegalKind, WhatsappChoice } from "@/lib/types";
 import { useResource } from "@/lib/use-resource";
 import { useApp } from "./app-context";
 import { Alert, Loading, LoadError } from "./ui";
 
 export async function fetchLegalDocument(slug: string, kind: LegalKind) {
-  const data = await api.get(`/b/${slug}/legal/documents`, { query: { kind, locale: "es-CR" } });
-  return asList<LegalDocument>(data)[0];
+  const data = await api.get<LegalDocument[]>(`/b/${slug}/legal/documents`, { query: { kind, locale: "es-CR" } });
+  return data[0];
 }
 
 export function useLegalDocuments() {

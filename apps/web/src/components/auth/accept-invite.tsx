@@ -29,6 +29,9 @@ export function AcceptInvite() {
     await api.post("/auth/accept-invite", { body: { token: linkRef.current, ...account } satisfies AcceptRequest });
     window.sessionStorage.removeItem(INVITE_KEY);
     setDone(true);
+    // Accepting while signed in rotates the session cookie, and the CSRF token with it.
+    api.resetCsrf();
+    session.reload();
   }
 
   // Invited mailbox without a verified account: the token proves it and these create the account.

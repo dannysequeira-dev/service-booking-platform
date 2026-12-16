@@ -30,7 +30,7 @@ function Detail({ id }: { id: string }) {
       setState({ done: true });
       appointment.reload();
     } catch (error) {
-      setState({ error: errorMessage(error) });
+      setState({ error: errorCode(error) === "INVALID_TRANSITION" ? t.appointments.tooLate : errorMessage(error) });
       if (errorCode(error) === "VERSION_CONFLICT" || errorCode(error) === "INVALID_TRANSITION") appointment.reload();
     }
   }

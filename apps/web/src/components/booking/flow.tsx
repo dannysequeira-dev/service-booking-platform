@@ -5,7 +5,7 @@ import { Heading } from "@neshel-ui/typography";
 import Link from "next/link";
 import { type Ref, useEffect, useReducer, useRef, useState } from "react";
 import { t } from "@/i18n/es-CR";
-import { api, asList, errorCode, errorMessage } from "@/lib/api";
+import { api, errorCode, errorMessage } from "@/lib/api";
 import { clearDraft, createIntentKeys, type Draft, draftReducer, emptyDraft, loadDraft, saveDraft, STEPS, type Step } from "@/lib/booking";
 import { addDays, localDate } from "@/lib/format";
 import type { Appointment, Availability, Business, Professional, Service } from "@/lib/types";
@@ -46,9 +46,9 @@ export function BookingFlow({ appointment }: { appointment?: Appointment }) {
   const date = draft.date && draft.date >= today ? draft.date : today;
   const serviceIds = draft.serviceIds.join(",");
 
-  const services = useResource(`services:${slug}`, async () => asList<Service>(await api.get(`${base}/public/services`)));
-  const professionals = useResource(serviceIds ? `pros:${serviceIds}` : null, async () =>
-    asList<Professional>(await api.get(`${base}/public/professionals`, { query: { serviceIds } })),
+  const services = useResource(`services:${slug}`, () => api.get<Service[]>(`${base}/public/services`));
+  const professionals = useResource(serviceIds ? `pros:${serviceIds}` : null, () =>
+    api.get<Professional[]>(`${base}/public/professionals`, { query: { serviceIds } }),
   );
   const fetchSlots = (from: string, to: string) =>
     api.get<Availability>(`${base}/public/availability`, {
@@ -257,6 +257,8 @@ export function BookingFlow({ appointment }: { appointment?: Appointment }) {
             <Card className={quoteChanged ? "app-changed" : undefined}>
               <AppointmentSummary data={{
                 professionalName: professional.displayName,
+                totalPriceMinor: availability.data.totalPriceMinor,
+                currency: availability.data.currency,
                 items: availability.data.items,
                 startAt: slot.startAt,
                 serviceEndAt: slot.serviceEndAt,

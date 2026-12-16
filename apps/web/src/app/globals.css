@@ -306,3 +306,122 @@ input[type="radio"] {
     display: none;
   }
 }
+
+/* Backoffice. */
+.app-admin {
+  min-block-size: 70vh;
+  gap: 24px;
+}
+.app-admin-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-inline-size: 0;
+  flex: 1;
+}
+.app-admin-trigger {
+  align-self: flex-start;
+}
+@media (min-width: 1024px) {
+  .neshel-button.app-admin-trigger {
+    display: none;
+  }
+}
+.app-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 12px;
+}
+.app-table-scroll,
+.app-grid-scroll {
+  overflow-x: auto;
+  max-inline-size: 100%;
+}
+.app-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  background: var(--neshel-surface);
+}
+.app-table th,
+.app-table td {
+  text-align: start;
+  vertical-align: middle;
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--neshel-border);
+}
+.app-grid {
+  display: grid;
+  gap: 4px 0;
+  padding: 8px;
+  background: var(--neshel-surface);
+  border: 1px solid var(--neshel-border);
+  border-radius: 14px;
+}
+.app-grid-head {
+  padding: 4px 8px;
+  font-weight: 600;
+  text-align: center;
+}
+.app-grid-column {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-inline-start: 1px solid var(--neshel-border);
+}
+.app-block {
+  display: grid;
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--neshel-foreground);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: start;
+  cursor: pointer;
+}
+.app-block-service {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 2px 8px;
+  background: var(--app-surface-rose);
+  border-inline-start: 3px solid var(--neshel-primary);
+}
+.app-buffer {
+  overflow: hidden;
+  padding: 2px 8px;
+  background: var(--neshel-background);
+  border: 1px dashed var(--neshel-input);
+  color: var(--neshel-muted-foreground);
+  font-size: 0.8125rem;
+}
+.app-buffer-note {
+  border-radius: 10px;
+  margin: 0;
+  padding: 8px 12px;
+}
+.app-matrix-row {
+  display: grid;
+  grid-template-columns: minmax(10rem, 2fr) repeat(2, minmax(7rem, 1fr));
+  gap: 12px;
+  align-items: end;
+  padding-block: 8px;
+  border-block-end: 1px solid var(--neshel-border);
+}
+@media (max-width: 767px) {
+  .app-matrix-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .app-matrix-row > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+.app-day {
+  border-block-end: 1px solid var(--neshel-border);
+  padding-block-end: 12px;
+}
+.neshel-input.app-time {
+  inline-size: 7rem;
+}

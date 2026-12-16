@@ -13,6 +13,8 @@ export class ApiError extends Error {
     readonly code: string,
     readonly fieldErrors: FieldIssue[] = [],
     readonly requestId?: string,
+    /** Bookings blocking a SCHEDULE_CONFLICT; only disclosed to authorized staff. */
+    readonly appointmentIds: string[] = [],
   ) {
     super(code);
     this.name = "ApiError";
@@ -40,7 +42,9 @@ export function createApiClient(options: { baseUrl?: string; fetch?: typeof fetc
       if (value !== undefined && value !== "") params.set(key, String(value));
     }
     const headers: Record<string, string> = { Accept: "application/json" };
-    if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+    // The browser sets the multipart boundary for FormData.
+    const form = typeof FormData !== "undefined" && opts.body instanceof FormData ? opts.body : null;
+    if (opts.body !== undefined && !form) headers["Content-Type"] = "application/json";
     if (token) headers["X-CSRF-Token"] = token;
     if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
 
@@ -51,7 +55,7 @@ export function createApiClient(options: { baseUrl?: string; fetch?: typeof fetc
       response = await doFetch(`${baseUrl}${path}${query ? `?${query}` : ""}`, {
         method,
         headers,
-        body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+        body: opts.body === undefined ? undefined : (form ?? JSON.stringify(opts.body)),
         credentials: "same-origin",
         cache: "no-store",
         signal: opts.signal,
@@ -68,12 +72,13 @@ export function createApiClient(options: { baseUrl?: string; fetch?: typeof fetc
       data = undefined;
     }
     if (!response.ok) {
-      const error = (data as { error?: { code?: unknown; fieldErrors?: unknown; requestId?: string } } | undefined)?.error;
+      const error = (data as { error?: { code?: unknown; fieldErrors?: unknown; requestId?: string; appointmentIds?: unknown } } | undefined)?.error;
       throw new ApiError(
         response.status,
         typeof error?.code === "string" ? error.code : "INTERNAL_ERROR",
         Array.isArray(error?.fieldErrors) ? (error.fieldErrors as FieldIssue[]) : [],
         error?.requestId,
+        Array.isArray(error?.appointmentIds) ? (error.appointmentIds as string[]) : [],
       );
     }
     const issued = (data as { csrfToken?: unknown } | undefined)?.csrfToken;

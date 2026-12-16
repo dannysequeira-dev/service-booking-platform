@@ -3,7 +3,7 @@ import { Inline } from "@neshel-ui/layout";
 import { t } from "@/i18n/es-CR";
 import { addDays, formatMoney, slotLabels } from "@/lib/format";
 import type { Professional, Service, Slot } from "@/lib/types";
-import { Avatar, specialtyNames } from "../ui";
+import { Avatar } from "../ui";
 
 export function ServicesStep({ services, selected, onToggle }: { services: Service[]; selected: string[]; onToggle: (id: string) => void }) {
   return (
@@ -43,19 +43,17 @@ export function ProfessionalStep({ professionals, selected, onSelect }: { profes
               <strong>{p.displayName}</strong>
               {p.bio && <span className="app-secondary" style={{ display: "block" }}>{p.bio}</span>}
               <Inline space="2" wrap>
-                {specialtyNames(p.specialties).map((name) => (
+                {p.specialties.map((name) => (
                   <Badge key={name} variant="outline">{name}</Badge>
                 ))}
               </Inline>
-              {(p.services ?? []).map((item) => (
+              {p.services.map((item) => (
                 <span key={item.serviceId} className="app-caption" style={{ display: "block" }}>
                   {item.serviceName}: {t.common.minutes(item.durationMinutes)}
                   {typeof item.priceMinor === "number" && item.currency ? ` · ${formatMoney(item.priceMinor, item.currency)}` : ""}
                 </span>
               ))}
-              {p.totalServiceMinutes !== undefined && (
-                <span style={{ display: "block", fontWeight: 600 }}>{t.booking.total}: {t.common.minutes(p.totalServiceMinutes)}</span>
-              )}
+              <span style={{ display: "block", fontWeight: 600 }}>{t.booking.total}: {t.common.minutes(p.totalServiceMinutes)}</span>
             </span>
           </label>
         ))}

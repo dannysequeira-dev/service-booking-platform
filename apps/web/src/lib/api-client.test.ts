@@ -57,4 +57,15 @@ describe("api client", () => {
     const offline = await createApiClient({ fetch: () => Promise.reject(new Error("down")) }).get("/x").catch((e: unknown) => e);
     expect(offline).toMatchObject({ code: "NETWORK" });
   });
+
+  it("sends multipart bodies without a JSON content type and keeps conflicting booking ids", async () => {
+    const { calls, fetch } = fakeFetch((c) =>
+      config(c) ? { body: { csrfToken: "t1" } } : { status: 409, body: { error: { code: "SCHEDULE_CONFLICT", appointmentIds: ["a1"] } } },
+    );
+    const form = new FormData();
+    form.set("photoConsent", "true");
+    await expect(createApiClient({ fetch }).post("/photo", { body: form })).rejects.toMatchObject({ appointmentIds: ["a1"] });
+    expect(calls[1]!.init.body).toBe(form);
+    expect(header(calls[1]!, "Content-Type")).toBeUndefined();
+  });
 });

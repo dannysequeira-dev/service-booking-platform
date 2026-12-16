@@ -1,12 +1,13 @@
 /**
- * Auth, profile, legal and team DTOs come from contracts/openapi.json. Catalog, availability,
- * appointments and privacy requests are hand-written from contracts/api.md until the spec has them.
+ * DTOs come from contracts/openapi.json through the generated client. Privacy requests are
+ * hand-written from contracts/api.md: the spec has no such endpoints yet.
  */
 import type { components } from "@booking/api-client";
 
 type Schemas = components["schemas"];
 
 export type Me = Schemas["Me"];
+export type Membership = Schemas["MembershipInfo"];
 export type AuthConfig = Schemas["AuthConfig"];
 export type Address = Schemas["Address"];
 export type Profile = Schemas["ProfileResponse"];
@@ -19,82 +20,46 @@ export type OnboardingRequest = Schemas["OnboardingRequest"];
 export type AcceptRequest = Schemas["AcceptRequest"];
 export type LegalKind = "terms" | "privacy" | "cookies" | "whatsapp_notice";
 
-export interface Business {
-  name: string;
-  timezone: string;
-  locale?: string;
-  contactEmail?: string;
-  contactPhone?: string;
-  address?: string;
-  policy?: { cancellationCutoffMinutes?: number; horizonDays?: number };
-}
+export type Business = Schemas["PublicBusiness"];
+export type Service = Schemas["PublicService"];
+export type ServiceItem = Schemas["ServiceItem"];
+export type Professional = Schemas["PublicProfessional"];
+export type Slot = Schemas["Slot"];
+export type Availability = Schemas["Availability"];
+export type Appointment = Schemas["Appointment"];
+export type AdminAppointment = Schemas["AdminAppointment"];
+export type CancelReason = Schemas["CancelReason"];
+export type CancelRequest = Schemas["CancelRequest"];
+export type CreateAppointment = Schemas["CreateRequest"];
+export type RescheduleRequest = Schemas["RescheduleRequest"];
+export type OutcomeRequest = Schemas["OutcomeRequest"];
 
-export interface Service {
-  id: string;
-  name: string;
-  description?: string;
-  defaultDurationMinutes?: number;
-  priceMinor?: number;
-  currency?: string;
-}
+export type AdminService = Schemas["Service"];
+export type ServiceRequest = Schemas["ServiceRequest"];
+export type AdminProfessional = Schemas["Professional"];
+export type ProfessionalRequest = Schemas["ProfessionalRequest"];
+export type AssignmentRequest = Schemas["AssignmentRequest"];
+export type Specialty = Schemas["Specialty"];
+export type Schedule = Schemas["Schedule"];
+export type Interval = Schemas["Interval"];
+export type Closure = Schemas["Closure"];
+export type Member = Schemas["Member"];
+export type Invitation = Schemas["Invitation"];
+export type Role = Schemas["Role"];
+export type PermissionInfo = Schemas["PermissionInfo"];
+export type RoleRequest = Schemas["RoleRequest"];
+export type Settings = Schemas["Settings"];
+export type SettingsRequest = Schemas["SettingsRequest"];
+export type NotificationJob = Schemas["NotificationJob"];
+export type VerifyEmailRequest = Schemas["VerifyEmailRequest"];
 
-export interface ServiceItem {
-  serviceId: string;
-  serviceName: string;
-  durationMinutes: number;
-  priceMinor?: number;
-  currency?: string;
-}
-
-export interface Professional {
-  id: string;
-  displayName: string;
-  bio?: string;
-  specialties?: (string | { id?: string; name: string })[];
-  photoUrl?: string | null;
-  services?: ServiceItem[];
-  totalServiceMinutes?: number;
-}
-
-export interface Slot {
-  startAt: string;
-  serviceEndAt: string;
-  blockedUntilAt: string;
-}
-
-export interface Availability {
-  quoteFingerprint: string;
-  items: ServiceItem[];
-  totalServiceMinutes: number;
-  bufferMinutes: number;
-  slots: Slot[];
-  timezone: string;
-}
-
-export interface Appointment {
-  id: string;
-  version: number;
-  status: string;
-  items: ServiceItem[];
-  professional: { id: string; displayName: string };
-  startAt: string;
-  serviceEndAt: string;
-  blockedUntilAt: string;
-  totalServiceMinutes: number;
-  bufferMinutes: number;
-  timezone: string;
-  totalPriceMinor?: number;
-  currency?: string;
-  notifications?: { channel: string; status: string }[];
+export interface Page<T> {
+  items: T[];
+  nextCursor?: string | null;
 }
 
 export interface PrivacyRequest {
   id: string;
   type: string;
   status: string;
-}
-
-export interface Page<T> {
-  items: T[];
-  nextCursor?: string | null;
 }

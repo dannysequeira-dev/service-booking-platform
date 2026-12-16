@@ -4,8 +4,8 @@ import { Stack } from "@neshel-ui/layout";
 import { Heading } from "@neshel-ui/typography";
 import { useState } from "react";
 import { t } from "@/i18n/es-CR";
-import { api, asList } from "@/lib/api";
-import type { PrivacyRequest } from "@/lib/types";
+import { api } from "@/lib/api";
+import type { Page, PrivacyRequest } from "@/lib/types";
 import { useResource } from "@/lib/use-resource";
 import { useApp } from "../app-context";
 import { useForm } from "../form";
@@ -15,7 +15,10 @@ import { Alert, Loading, LoadError, PageTitle } from "../ui";
 function Requests() {
   const { slug } = useApp();
   const [sent, setSent] = useState(false);
-  const list = useResource(`privacy:${slug}`, async () => asList<PrivacyRequest>(await api.get(`/b/${slug}/me/privacy-requests`)));
+  const list = useResource(`privacy:${slug}`, async () => {
+    const data = await api.get<PrivacyRequest[] | Page<PrivacyRequest>>(`/b/${slug}/me/privacy-requests`);
+    return Array.isArray(data) ? data : data.items;
+  });
   const form = useForm(["type"], async (values) => {
     await api.post(`/b/${slug}/me/privacy-requests`, { body: { type: values.type, details: values.details?.trim() || undefined } });
     setSent(true);

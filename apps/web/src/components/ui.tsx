@@ -45,7 +45,3 @@ export function Avatar({ name, photoUrl }: { name: string; photoUrl?: string | n
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
   return <span className="app-avatar" aria-hidden="true">{initials}</span>;
 }
-
-export function specialtyNames(list: (string | { name: string })[] | undefined): string[] {
-  return (list ?? []).map((s) => (typeof s === "string" ? s : s.name));
-}

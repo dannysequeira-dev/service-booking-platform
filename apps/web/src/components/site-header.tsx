@@ -2,18 +2,21 @@
 import { Button, MobileMenu, MobileMenuContent, MobileMenuLink, MobileMenuNav, MobileMenuTrigger, Navbar, NavbarActions, NavbarBrand, NavbarLink, NavbarNav } from "@neshel-ui/components";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { a } from "@/i18n/admin-es-CR";
 import { t } from "@/i18n/es-CR";
 import { api } from "@/lib/api";
 import { useApp } from "./app-context";
 
 export function SiteHeader({ name }: { name: string }) {
   const pathname = usePathname();
-  const { session } = useApp();
+  const { slug, session } = useApp();
+  const staff = session.data?.memberships.some((m) => m.businessSlug === slug);
   const signedIn = Boolean(session.data);
   const links = [
     { href: "/#servicios", label: t.nav.services },
     { href: "/cuenta/citas", label: t.nav.appointments },
     signedIn ? { href: "/cuenta/perfil", label: t.nav.profile } : { href: "/ingresar", label: t.nav.login },
+    ...(staff ? [{ href: "/admin", label: a.panel }] : []),
   ];
 
   async function logout() {

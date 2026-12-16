@@ -1,5 +1,4 @@
 /** Server-only reads of public data through the internal API address. Runtime configuration. */
-import { asList } from "./api";
 import type { Business, LegalDocument, LegalKind, Professional, Service } from "./types";
 
 export function businessSlug(): string {
@@ -21,16 +20,16 @@ export async function getBusiness(): Promise<Business | null> {
 }
 
 export async function getServices(): Promise<Service[] | null> {
-  return read<unknown>("/public/services").then((d) => asList<Service>(d), () => null);
+  return read<Service[]>("/public/services").catch(() => null);
 }
 
 /** The contract lists professionals per service selection, so merge one query per service. */
 export async function getPublishedProfessionals(services: Service[]): Promise<Professional[] | null> {
   try {
     const lists = await Promise.all(
-      services.slice(0, 10).map((s) => read<unknown>(`/public/professionals?serviceIds=${encodeURIComponent(s.id)}`)),
+      services.slice(0, 10).map((s) => read<Professional[]>(`/public/professionals?serviceIds=${encodeURIComponent(s.id)}`)),
     );
-    const byId = new Map(lists.flatMap((d) => asList<Professional>(d)).map((p) => [p.id, p]));
+    const byId = new Map(lists.flat().map((p) => [p.id, p]));
     return [...byId.values()];
   } catch {
     return null;
@@ -38,6 +37,6 @@ export async function getPublishedProfessionals(services: Service[]): Promise<Pr
 }
 
 export async function getLegalDocument(kind: LegalKind): Promise<LegalDocument | null> {
-  const data = await read<unknown>(`/legal/documents?kind=${kind}&locale=es-CR`);
-  return asList<LegalDocument>(data)[0] ?? null;
+  const data = await read<LegalDocument[]>(`/legal/documents?kind=${kind}&locale=es-CR`);
+  return data[0] ?? null;
 }

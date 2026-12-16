@@ -4,7 +4,7 @@ import { Stack } from "@neshel-ui/layout";
 import Link from "next/link";
 import { t } from "@/i18n/es-CR";
 import { api } from "@/lib/api";
-import type { AuthConfig } from "@/lib/types";
+import type { AuthConfig, Me } from "@/lib/types";
 import { useResource } from "@/lib/use-resource";
 import { safeNext } from "@/lib/validation";
 import { Field, useForm } from "../form";
@@ -32,7 +32,11 @@ export function LoginForm({ next }: { next?: string }) {
   const form = useForm(["email", "password"], async (values) => {
     await api.post("/auth/login", { body: { email: values.email!.trim(), password: values.password } });
     // The CSRF token is bound to the old cookie; a full navigation also reloads the session.
-    window.location.assign(safeNext(next));
+    api.resetCsrf();
+    // An account whose profile still needs completing (e.g. after a password reset) goes there first.
+    const me = await api.get<Me>("/auth/me").catch(() => null);
+    const target = safeNext(next);
+    window.location.assign(me?.emailVerified && me.onboardingRequired ? `/onboarding?next=${encodeURIComponent(target)}` : target);
   });
   return (
     <Stack space="6" className="app-narrow">
