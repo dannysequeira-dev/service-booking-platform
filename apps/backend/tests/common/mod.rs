@@ -193,7 +193,10 @@ impl App {
         assert_eq!(status, StatusCode::ACCEPTED);
         let token = self.token(email, "verify-email").await;
         let (status, _) = client
-            .post("/auth/verify-email", json!({ "token": token }))
+            .post(
+                "/auth/verify-email",
+                json!({ "token": token, "password": PASSWORD }),
+            )
             .await;
         assert_eq!(status, StatusCode::NO_CONTENT);
         client.login(email, PASSWORD).await;
@@ -384,7 +387,7 @@ pub fn admin(path: &str) -> String {
 impl App {
     /// Bootstrapped, invitation accepted and signed in.
     pub async fn owner(&self) -> Client<'_> {
-        bootstrap::bootstrap_owner(&self.pool, &self.config, OWNER, SLUG)
+        bootstrap::bootstrap_owner(&self.pool, &self.config, OWNER, SLUG, false)
             .await
             .expect("bootstrap");
         let token = self.token(OWNER, "accept-invite").await;

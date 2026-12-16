@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use self::{
     booking::{Actor, Operation},
-    view::{AdminAppointment, Appointment, Filter},
+    view::{AdminAppointment, Filter},
 };
 use super::{
     access::{perm, Customer, Scope, Staff},
@@ -37,6 +37,28 @@ use crate::{
         rate_limit,
     },
 };
+
+pub use view::Appointment;
+
+/// A client's visits, newest first, optionally limited to one professional.
+pub async fn client_history(
+    conn: &mut sqlx::PgConnection,
+    business_id: Uuid,
+    client_id: Uuid,
+    professional_id: Option<Uuid>,
+    limit: u32,
+    after: Option<Uuid>,
+) -> Result<Page<Appointment>, ApiError> {
+    let filter = Filter {
+        client_id: Some(client_id),
+        scoped_professional_id: professional_id,
+        limit,
+        after,
+        ..Filter::default()
+    };
+    let items = view::list(conn, business_id, &filter).await?;
+    Ok(pagination::page(items, limit, |a| a.id))
+}
 
 pub use booking::{CancelReason, CancelRequest, CreateRequest, OutcomeRequest, RescheduleRequest};
 
@@ -134,7 +156,7 @@ async fn availability(
     rate_limit::check(
         &state,
         "availability",
-        rate_limit::client_ip(&headers),
+        &rate_limit::client_ip(&headers),
         AVAILABILITY_LIMIT,
         60,
     )

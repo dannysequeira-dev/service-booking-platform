@@ -1,5 +1,7 @@
 //! Server-side business resolution: request bodies never carry tenant IDs.
 
+mod settings;
+
 use axum::{extract::State, routing::get, Json, Router};
 use chrono_tz::Tz;
 use serde::Serialize;
@@ -17,11 +19,16 @@ use crate::{
 
 /// Paths are relative to `/api/v1`.
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/b/{slug}/public/business", get(public))
+    Router::new()
+        .route("/b/{slug}/public/business", get(public))
+        .route(
+            "/b/{slug}/admin/settings",
+            get(settings::read).patch(settings::update),
+        )
 }
 
 #[derive(OpenApi)]
-#[openapi(paths(public))]
+#[openapi(paths(public, settings::read, settings::update))]
 pub struct Api;
 
 #[derive(Serialize, ToSchema)]

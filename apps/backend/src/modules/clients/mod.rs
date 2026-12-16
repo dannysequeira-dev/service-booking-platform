@@ -7,10 +7,12 @@ use axum::{
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 use sqlx::PgConnection;
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
+
+pub mod admin;
 
 use super::{access::Customer, audit, legal};
 use crate::{
@@ -27,6 +29,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/b/{slug}/me/profile", get(read).patch(update))
         .route("/b/{slug}/me/preferences/whatsapp", put(preference))
+        .merge(admin::routes())
 }
 
 #[derive(OpenApi)]
@@ -109,19 +112,47 @@ pub async fn set_whatsapp(
     grant: Option<(Uuid, &str)>,
     source: &str,
 ) -> sqlx::Result<()> {
+    let consent = Consent {
+        business_id,
+        client_id,
+        user_id: Some(user_id),
+        actor_user_id: user_id,
+        source,
+        evidence: json!({}),
+    };
+    record_consent(conn, consent, grant).await
+}
+
+struct Consent<'a> {
+    business_id: Uuid,
+    client_id: Uuid,
+    /// The account of the person, absent for offline records.
+    user_id: Option<Uuid>,
+    actor_user_id: Uuid,
+    source: &'a str,
+    evidence: Value,
+}
+
+async fn record_consent(
+    conn: &mut PgConnection,
+    consent: Consent<'_>,
+    grant: Option<(Uuid, &str)>,
+) -> sqlx::Result<()> {
     sqlx::query(
         "INSERT INTO consent_events
              (business_id, client_id, user_id, purpose, granted, document_id, phone_e164,
-              source, actor_user_id)
-         VALUES ($1, $2, $3, 'whatsapp_transactional', $4, $5, $6, $7, $3)",
+              source, actor_user_id, evidence)
+         VALUES ($1, $2, $3, 'whatsapp_transactional', $4, $5, $6, $7, $8, $9)",
     )
-    .bind(business_id)
-    .bind(client_id)
-    .bind(user_id)
+    .bind(consent.business_id)
+    .bind(consent.client_id)
+    .bind(consent.user_id)
     .bind(grant.is_some())
     .bind(grant.map(|g| g.0))
     .bind(grant.map(|g| g.1))
-    .bind(source)
+    .bind(consent.source)
+    .bind(consent.actor_user_id)
+    .bind(consent.evidence)
     .execute(&mut *conn)
     .await?;
     sqlx::query(
@@ -130,12 +161,53 @@ pub async fn set_whatsapp(
          ON CONFLICT (business_id, client_id)
          DO UPDATE SET whatsapp_enabled = $3, revised_at = now()",
     )
-    .bind(business_id)
-    .bind(client_id)
+    .bind(consent.business_id)
+    .bind(consent.client_id)
     .bind(grant.is_some())
     .execute(conn)
     .await?;
     Ok(())
+}
+
+/// The destination or its owner changed: consent (with a revocation event if there
+/// was one), verification and queued sends are all dropped.
+pub async fn reset_whatsapp(
+    conn: &mut PgConnection,
+    business_id: Uuid,
+    client_id: Uuid,
+    user_id: Option<Uuid>,
+    actor_user_id: Uuid,
+    reason: &str,
+) -> sqlx::Result<()> {
+    let had_consent: bool = sqlx::query_scalar(
+        "SELECT COALESCE((SELECT whatsapp_enabled FROM client_contact_preferences
+                          WHERE business_id = $1 AND client_id = $2), false)",
+    )
+    .bind(business_id)
+    .bind(client_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if had_consent {
+        let consent = Consent {
+            business_id,
+            client_id,
+            user_id,
+            actor_user_id,
+            source: reason,
+            evidence: json!({}),
+        };
+        record_consent(conn, consent, None).await?;
+    }
+    sqlx::query(
+        "UPDATE client_contact_preferences SET verification_state = 'unverified',
+                verified_phone_e164 = NULL, verified_at = NULL
+         WHERE business_id = $1 AND client_id = $2",
+    )
+    .bind(business_id)
+    .bind(client_id)
+    .execute(&mut *conn)
+    .await?;
+    cancel_queued_whatsapp(conn, business_id, client_id, reason).await
 }
 
 async fn cancel_queued_whatsapp(
@@ -301,35 +373,15 @@ async fn update(
         .await?;
     if old_phone.as_deref() != Some(profile.phone.as_str()) {
         // A new number never inherits consent or verification.
-        let had_consent: bool = sqlx::query_scalar(
-            "SELECT COALESCE((SELECT whatsapp_enabled FROM client_contact_preferences
-                              WHERE business_id = $1 AND client_id = $2), false)",
+        reset_whatsapp(
+            &mut tx,
+            business_id,
+            client_id,
+            Some(user_id),
+            user_id,
+            "phone_changed",
         )
-        .bind(business_id)
-        .bind(client_id)
-        .fetch_one(&mut *tx)
         .await?;
-        if had_consent {
-            set_whatsapp(
-                &mut tx,
-                business_id,
-                client_id,
-                user_id,
-                None,
-                "phone_changed",
-            )
-            .await?;
-        }
-        sqlx::query(
-            "UPDATE client_contact_preferences SET verification_state = 'unverified',
-                    verified_phone_e164 = NULL, verified_at = NULL
-             WHERE business_id = $1 AND client_id = $2",
-        )
-        .bind(business_id)
-        .bind(client_id)
-        .execute(&mut *tx)
-        .await?;
-        cancel_queued_whatsapp(&mut tx, business_id, client_id, "phone_changed").await?;
     }
     audit::record(
         &mut tx,

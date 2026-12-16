@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{net::SocketAddr, sync::Arc};
 
 use anyhow::Context;
 use axum::{
@@ -42,6 +42,7 @@ pub fn router(state: AppState) -> Router {
         // The last layer is outermost: context > headers > panic > timeout > csrf.
         .layer(from_fn_with_state(state.clone(), middleware::csrf_guard))
         .layer(from_fn(middleware::timeout))
+        .layer(from_fn(middleware::trusted_client_ip))
         .layer(CatchPanicLayer::custom(middleware::panic_response))
         .layer(from_fn(middleware::security_headers))
         .layer(from_fn(middleware::request_context))
@@ -75,7 +76,8 @@ pub async fn serve(config: Arc<Config>) -> anyhow::Result<()> {
         pool: pool.clone(),
         config,
     };
-    axum::serve(listener, router(state))
+    let service = router(state).into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, service)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     pool.close().await;

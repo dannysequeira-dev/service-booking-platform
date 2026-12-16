@@ -2,7 +2,10 @@ use utoipa::OpenApi;
 
 use crate::{
     http::error::{ErrorBody, ErrorDetail, FieldError},
-    modules::{access, appointments, businesses, catalog, clients, identity, legal, scheduling},
+    modules::{
+        access, appointments, audit, businesses, catalog, clients, dashboard, identity, legal,
+        notifications, scheduling,
+    },
 };
 
 #[derive(OpenApi)]
@@ -19,6 +22,10 @@ pub fn document() -> utoipa::openapi::OpenApi {
         identity::Api::openapi(),
         access::Api::openapi(),
         clients::Api::openapi(),
+        clients::admin::Api::openapi(),
+        dashboard::Api::openapi(),
+        notifications::Api::openapi(),
+        audit::Api::openapi(),
         legal::Api::openapi(),
         businesses::Api::openapi(),
         catalog::Api::openapi(),
@@ -28,4 +35,20 @@ pub fn document() -> utoipa::openapi::OpenApi {
         document.merge(module);
     }
     document
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn operation_ids_are_unique() {
+        let document = serde_json::to_value(super::document()).unwrap();
+        let mut seen = std::collections::BTreeSet::new();
+        for item in document["paths"].as_object().unwrap().values() {
+            for operation in item.as_object().unwrap().values() {
+                if let Some(id) = operation["operationId"].as_str() {
+                    assert!(seen.insert(id.to_owned()), "duplicate operationId {id}");
+                }
+            }
+        }
+    }
 }

@@ -17,7 +17,7 @@ Stable codes: VALIDATION_ERROR 400/422, UNAUTHENTICATED 401, EMAIL_UNVERIFIED/PR
 | GET /auth/config | business slug optional | enabled providers, CSRF bootstrap as applicable; no secrets |
 | GET /auth/me | session | id, own account data, verify/onboarding state, memberships & permissions |
 | POST /auth/register | givenNames,familyNames,email,password,whatsappPhone,address,businessSlug,legal versions and separate choices | generic 202, pending user + verification job |
-| POST /auth/verify-email | token | 204 consume one time |
+| POST /auth/verify-email | token, password? | 204 consume one time; password required unless a session of that account is sent |
 | POST /auth/resend-verification | email | generic 202 |
 | POST /auth/login | email,password | Set-Cookie, 200 minimal session (limited if unverified) |
 | POST /auth/logout | — | revoke, clear cookie, 204 |
@@ -95,6 +95,8 @@ Prefix B/admin. Permission catalog in security doc; each route must be scoped to
 | GET /legal/documents; POST /legal/documents; POST /legal/documents/{id}/publish | owner-only legal.publish; immutable published version; validity checks |
 | GET /privacy-requests; PATCH /privacy-requests/{id} | owner-only privacy.manage; documented response/identity check |
 | GET /audit | owner audit.read; sanitized, paginated |
+
+Identity and backoffice refinements (implemented): per-address limits on register, resend and forgot are silent (202, nothing minted or revoked); login never blocks an address across sources. A mailbox-only proof (reset or invite on a never-verified account) discards the unproven profile, acceptances and WhatsApp opt-in. Accepting an invitation while signed in rotates the session cookie. `bootstrap-owner` needs `--new-business` once any owner exists. Professional `membershipId` changes are owner only; explicit `null` unlinks. Client writes are one `ClientInput` shape (create needs givenNames; on PATCH an empty string clears an optional field). Client notes assigned-scope writers change only their own notes. Staff WhatsApp grant needs noticeDocumentId, the stored phone and evidenceMethod. A role held by a member or pending invitation cannot be deleted. Only failed appointment notifications can be retried. Clients with future confirmed appointments cannot be archived.
 
 ## Webhook and health
 

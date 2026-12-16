@@ -37,11 +37,14 @@ use crate::{
         validate::{normalize_email, Address, Errors, PASSWORD_MAX, PASSWORD_MIN},
     },
 };
-use accounts::Purpose;
+use accounts::{Proof, Purpose};
 
 const PREAUTH_MAX_AGE: u64 = 600;
 const HOUR: i64 = 3600;
 const QUARTER_HOUR: i64 = 900;
+/// The window is shorter than the reset link lifetime, so a throttled address still has
+/// a live link.
+const MAILS_PER_QUARTER_HOUR: i32 = 3;
 
 /// Paths are relative to `/api/v1`.
 pub fn routes() -> Router<AppState> {
@@ -181,7 +184,7 @@ async fn register(
     rate_limit::check(
         &state,
         "register.ip",
-        rate_limit::client_ip(&headers),
+        &rate_limit::client_ip(&headers),
         20,
         HOUR,
     )
@@ -198,7 +201,6 @@ async fn register(
     );
     errors.finish()?;
     let normalized = normalize_email(&email);
-    rate_limit::check(&state, "register.email", &normalized, 5, HOUR).await?;
 
     let mut conn = state.pool.acquire().await?;
     let business = businesses::by_slug(&mut conn, &body.business_slug).await?;
@@ -213,6 +215,10 @@ async fn register(
     drop(conn);
     // Hashed for existing accounts too, so the response time does not tell them apart.
     let password_hash = password::hash(body.password).await?;
+    // Per address throttling is silent: a 429 would let a stranger lock the address out.
+    if !mail_allowed(&state, "register.email", &normalized).await? {
+        return Ok(StatusCode::ACCEPTED);
+    }
 
     let mut tx = state.pool.begin().await?;
     let created: Option<Uuid> = sqlx::query_scalar(
@@ -262,8 +268,14 @@ async fn register(
     Ok(StatusCode::ACCEPTED)
 }
 
+async fn mail_allowed(state: &AppState, scope: &str, email: &str) -> Result<bool, ApiError> {
+    let (count, _) = rate_limit::hit(state, scope, email, QUARTER_HOUR).await?;
+    Ok(count <= MAILS_PER_QUARTER_HOUR)
+}
+
 /// A never-verified account without staff ties has no proven owner: the latest
-/// registration replaces its credentials, and earlier links and sessions die.
+/// registration replaces its credentials; earlier links, sessions, consents and
+/// acceptances die with them.
 async fn reclaim_unverified(
     conn: &mut PgConnection,
     normalized: &str,
@@ -282,6 +294,7 @@ async fn reclaim_unverified(
     .await?;
     if let Some(id) = id {
         sessions::revoke_user(conn, id).await?;
+        accounts::discard_unproven(conn, id).await?;
         sqlx::query("DELETE FROM external_identities WHERE user_id = $1")
             .bind(id)
             .execute(conn)
@@ -325,23 +338,52 @@ async fn notify_existing(
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub struct TokenRequest {
+pub struct VerifyEmailRequest {
     token: String,
+    /// Required unless the request carries a session of the same account.
+    #[serde(default)]
+    password: Option<String>,
 }
 
-#[utoipa::path(post, path = "/api/v1/auth/verify-email", tag = "auth", request_body = TokenRequest,
+/// The link proves the mailbox only. Activation also needs proof of the credentials,
+/// or whoever registered the address first would get an active account.
+#[utoipa::path(post, path = "/api/v1/auth/verify-email", tag = "auth",
+    request_body = VerifyEmailRequest,
     responses((status = 204), (status = 422, body = ErrorBody), (status = 429, body = ErrorBody)))]
 async fn verify_email(
     State(state): State<AppState>,
     headers: HeaderMap,
-    ApiJson(body): ApiJson<TokenRequest>,
+    OptionalSession(session): OptionalSession,
+    ApiJson(body): ApiJson<VerifyEmailRequest>,
 ) -> Result<StatusCode, ApiError> {
     let ip = rate_limit::client_ip(&headers);
-    rate_limit::check(&state, "token.ip", ip, 30, QUARTER_HOUR).await?;
+    rate_limit::check(&state, "token.ip", &ip, 30, QUARTER_HOUR).await?;
+    let mut conn = state.pool.acquire().await?;
+    let user_id = accounts::token_owner(&mut conn, &body.token, Purpose::VerifyEmail).await?;
+    let keep_session = session
+        .filter(|s| s.user_id == user_id)
+        .map(|s| s.session_id);
+    if keep_session.is_none() {
+        let password = body
+            .password
+            .ok_or_else(|| ApiError::field("password", "required"))?;
+        let subject = user_id.to_string();
+        rate_limit::check(&state, "verify.password", &subject, 10, QUARTER_HOUR).await?;
+        let stored: Option<String> =
+            sqlx::query_scalar("SELECT password_hash FROM password_credentials WHERE user_id = $1")
+                .bind(user_id)
+                .fetch_optional(&mut *conn)
+                .await?;
+        if password.chars().count() > PASSWORD_MAX || !password::verify(password, stored).await? {
+            return Err(ApiError::field("password", "invalid"));
+        }
+    }
+    drop(conn);
+    // A concurrent re-registration revokes the token, so consuming it rechecks the proof.
     let mut tx = state.pool.begin().await?;
     let user_id = accounts::consume_token(&mut tx, &body.token, Purpose::VerifyEmail).await?;
-    // Keep sessions: the person verifying set this password at registration.
-    accounts::activate(&mut tx, &state.config, user_id, false).await?;
+    let proof = Proof::Registrant { keep_session };
+    accounts::activate(&mut tx, &state.config, user_id, proof).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -352,7 +394,8 @@ pub struct EmailRequest {
     email: String,
 }
 
-/// Shared shape of resend and forgot: rate limit, then a generic 202.
+/// Shared shape of resend and forgot: always the generic 202. Past the per-address
+/// limit nothing is minted or revoked, so the last mailed link keeps working.
 async fn mail_token(
     state: &AppState,
     headers: &HeaderMap,
@@ -363,9 +406,11 @@ async fn mail_token(
         Purpose::VerifyEmail => ("resend.ip", "resend.email"),
         Purpose::ResetPassword => ("forgot.ip", "forgot.email"),
     };
-    rate_limit::check(state, ip_scope, rate_limit::client_ip(headers), 20, HOUR).await?;
+    rate_limit::check(state, ip_scope, &rate_limit::client_ip(headers), 20, HOUR).await?;
     let normalized = normalize_email(email);
-    rate_limit::check(state, email_scope, &normalized, 5, HOUR).await?;
+    if !mail_allowed(state, email_scope, &normalized).await? {
+        return Ok(StatusCode::ACCEPTED);
+    }
     let mut tx = state.pool.begin().await?;
     let user: Option<(Uuid, String)> = sqlx::query_as(
         "SELECT id, email FROM users
@@ -437,11 +482,14 @@ async fn login(
 ) -> Result<Response, ApiError> {
     let ip = rate_limit::client_ip(&headers);
     let normalized = normalize_email(&body.email);
-    rate_limit::check(&state, "login.ip", ip, 50, QUARTER_HOUR).await?;
+    rate_limit::check(&state, "login.ip", &ip, 50, QUARTER_HOUR).await?;
     // Per address and source, so a stranger cannot lock the owner out from elsewhere.
     let pair = format!("{ip} {normalized}");
     rate_limit::check(&state, "login.pair", &pair, 10, QUARTER_HOUR).await?;
-    rate_limit::check(&state, "login.email", &normalized, 100, HOUR).await?;
+    // Across sources an address is only slowed down, never locked out.
+    let (attempts, _) = rate_limit::hit(&state, "login.email", &normalized, QUARTER_HOUR).await?;
+    let excess = u64::try_from(attempts - 20).unwrap_or(0).min(20);
+    tokio::time::sleep(std::time::Duration::from_millis(excess * 100)).await;
     if body.password.chars().count() > PASSWORD_MAX {
         return Err(ApiError::Unauthenticated);
     }
@@ -507,7 +555,7 @@ async fn reset_password(
     ApiJson(body): ApiJson<ResetRequest>,
 ) -> Result<StatusCode, ApiError> {
     let ip = rate_limit::client_ip(&headers);
-    rate_limit::check(&state, "token.ip", ip, 30, QUARTER_HOUR).await?;
+    rate_limit::check(&state, "token.ip", &ip, 30, QUARTER_HOUR).await?;
     let mut errors = Errors::default();
     errors.new_password("newPassword", &body.new_password);
     errors.finish()?;
@@ -516,7 +564,7 @@ async fn reset_password(
     let user_id = accounts::consume_token(&mut tx, &body.token, Purpose::ResetPassword).await?;
     accounts::set_password(&mut tx, user_id, &password_hash).await?;
     // Reaching the mailbox also proves it.
-    accounts::activate(&mut tx, &state.config, user_id, true).await?;
+    accounts::activate(&mut tx, &state.config, user_id, Proof::Mailbox).await?;
     sessions::revoke_user(&mut tx, user_id).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
@@ -546,6 +594,8 @@ async fn complete_onboarding(
     CurrentSession(session): CurrentSession,
     ApiJson(body): ApiJson<OnboardingRequest>,
 ) -> Result<StatusCode, ApiError> {
+    let subject = session.user_id.to_string();
+    rate_limit::check(&state, "onboarding", &subject, 10, HOUR).await?;
     let mut tx = state.pool.begin().await?;
     let (email, normalized): (String, String) =
         sqlx::query_as("SELECT email, email_normalized FROM users WHERE id = $1 FOR UPDATE")
@@ -610,7 +660,9 @@ async fn complete_onboarding(
         "onboarding",
     )
     .await?;
-    if !session.email_verified {
+    if !session.email_verified
+        && !accounts::has_live_token(&mut tx, session.user_id, Purpose::VerifyEmail).await?
+    {
         accounts::issue_token(
             &mut tx,
             &state.config,

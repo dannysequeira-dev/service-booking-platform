@@ -2,7 +2,8 @@
 
 use axum::{
     extract::State,
-    http::{HeaderMap, StatusCode},
+    http::{header, HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
     Json,
 };
 use chrono::{DateTime, Duration, Utc};
@@ -17,6 +18,7 @@ use crate::{
     app::AppState,
     config::Config,
     http::{
+        csrf,
         error::{ApiError, ErrorBody},
         extract::{ApiJson, ApiPath, ApiQuery},
     },
@@ -291,9 +293,9 @@ pub async fn accept(
     headers: HeaderMap,
     OptionalSession(session): OptionalSession,
     ApiJson(body): ApiJson<AcceptRequest>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Response, ApiError> {
     let ip = rate_limit::client_ip(&headers);
-    rate_limit::check(&state, "token.ip", ip, 30, 900).await?;
+    rate_limit::check(&state, "token.ip", &ip, 30, 900).await?;
     let mut tx = state.pool.begin().await?;
     let invite: Option<(Uuid, Uuid, String)> = sqlx::query_as(
         "SELECT id, business_id, normalized_email FROM staff_invitations
@@ -315,6 +317,7 @@ pub async fn accept(
     if existing.as_ref().is_some_and(|u| u.2 == "suspended") {
         return Err(ApiError::Forbidden);
     }
+    let signed_in = existing.as_ref().is_some_and(|u| u.1);
     let user_id = match existing {
         Some((user_id, true, _)) => match session {
             Some(session) if session.user_id == user_id => user_id,
@@ -349,7 +352,8 @@ pub async fn accept(
                 .execute(&mut *tx)
                 .await?;
             accounts::set_password(&mut tx, user_id, &password_hash).await?;
-            accounts::activate(&mut tx, &state.config, user_id, true).await?;
+            let proof = accounts::Proof::Mailbox;
+            accounts::activate(&mut tx, &state.config, user_id, proof).await?;
             sessions::revoke_user(&mut tx, user_id).await?;
             user_id
         }
@@ -391,6 +395,21 @@ pub async fn accept(
         json!({}),
     )
     .await?;
+    // Staff access is a privilege change: the signed-in browser gets a new session.
+    let rotated = match csrf::cookie(&headers, csrf::SESSION_COOKIE) {
+        Some(previous) if signed_in => {
+            let session = sessions::create(&mut tx, &state, user_id).await?;
+            Some((previous.to_owned(), session))
+        }
+        _ => None,
+    };
     tx.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    if let Some((previous, session)) = rotated {
+        sessions::revoke_token(&state.pool, &previous).await?;
+        let max_age = state.config.session_absolute_hours * 3600;
+        let cookie = csrf::set_cookie(csrf::SESSION_COOKIE, &session.token, max_age)?;
+        response.headers_mut().append(header::SET_COOKIE, cookie);
+    }
+    Ok(response)
 }

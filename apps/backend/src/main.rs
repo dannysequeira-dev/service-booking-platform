@@ -25,6 +25,9 @@ enum Command {
         email: String,
         #[arg(long)]
         business_slug: String,
+        /// Allow a further business when an owner already exists.
+        #[arg(long)]
+        new_business: bool,
     },
     /// Load demo data (refused in production).
     SeedDemo,
@@ -68,11 +71,13 @@ async fn run(command: Command) -> anyhow::Result<()> {
         Command::BootstrapOwner {
             email,
             business_slug,
+            new_business,
         } => {
             let config = Config::from_env()?;
             telemetry::init(&config.log_level);
             let pool = db::connect(config.database_url.expose()).await?;
-            bootstrap::bootstrap_owner(&pool, &config, &email, &business_slug).await?;
+            bootstrap::bootstrap_owner(&pool, &config, &email, &business_slug, new_business)
+                .await?;
             tracing::info!("owner invitation queued; the worker emails it");
             Ok(())
         }

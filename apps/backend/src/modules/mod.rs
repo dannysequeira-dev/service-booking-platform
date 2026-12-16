@@ -4,6 +4,7 @@ pub mod audit;
 pub mod businesses;
 pub mod catalog;
 pub mod clients;
+pub mod dashboard;
 pub mod identity;
 pub mod legal;
 pub mod notifications;
@@ -22,6 +23,7 @@ pub fn routes() -> Router<AppState> {
         .merge(businesses::routes())
         .merge(catalog::routes())
         .merge(clients::routes())
+        .merge(dashboard::routes())
         .merge(identity::routes())
         .merge(legal::routes())
         .merge(notifications::routes())

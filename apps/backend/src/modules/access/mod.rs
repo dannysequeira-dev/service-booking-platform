@@ -3,6 +3,7 @@
 mod authz;
 pub mod invitations;
 pub mod members;
+pub mod roles;
 
 use axum::{
     routing::{get, patch, post, put},
@@ -28,7 +29,14 @@ pub fn routes() -> Router<AppState> {
             "/b/{slug}/admin/members/{id}/roles",
             put(members::set_roles),
         )
-        .route("/b/{slug}/admin/roles", get(members::roles))
+        .route(
+            "/b/{slug}/admin/roles",
+            get(members::roles).post(roles::create),
+        )
+        .route(
+            "/b/{slug}/admin/roles/{id}",
+            patch(roles::update).delete(roles::delete),
+        )
         .route("/b/{slug}/admin/permissions", get(members::permissions))
         .route(
             "/b/{slug}/admin/invitations",
@@ -46,6 +54,9 @@ pub fn routes() -> Router<AppState> {
     members::set_status,
     members::set_roles,
     members::roles,
+    roles::create,
+    roles::update,
+    roles::delete,
     members::permissions,
     invitations::list,
     invitations::create,

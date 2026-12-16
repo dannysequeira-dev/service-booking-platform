@@ -80,13 +80,15 @@ async fn ensure_business(conn: &mut PgConnection, slug: &str, name: &str) -> any
 }
 
 /// Creates the business, a pending owner membership and an emailed invitation.
-/// No password is set. Refuses once an owner exists; re-running for the same,
-/// still pending, address only replaces the invitation.
+/// No password is set. Refuses once any owner exists unless `new_business` is set
+/// (and always for a business that has one); re-running for the same, still pending,
+/// address only replaces the invitation.
 pub async fn bootstrap_owner(
     pool: &PgPool,
     config: &Config,
     email: &str,
     slug: &str,
+    new_business: bool,
 ) -> anyhow::Result<()> {
     let mut errors = Errors::default();
     let email = errors.email("email", email);
@@ -114,6 +116,13 @@ pub async fn bootstrap_owner(
         Some((id, status, existing)) if status == "invited" && existing == normalized => id,
         Some(_) => bail!("an owner already exists for this business"),
         None => {
+            let elsewhere: bool =
+                sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM memberships WHERE system_owner)")
+                    .fetch_one(&mut *tx)
+                    .await?;
+            if elsewhere && !new_business {
+                bail!("a system owner already exists; pass --new-business to add a business");
+            }
             sqlx::query(
                 "INSERT INTO users (email, email_normalized) VALUES ($1, $2)
                  ON CONFLICT (email_normalized) DO NOTHING",

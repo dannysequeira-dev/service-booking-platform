@@ -19,7 +19,7 @@ fn admin(path: &str) -> String {
 }
 
 async fn owner(app: &App) -> Client<'_> {
-    bootstrap::bootstrap_owner(&app.pool, &app.config, OWNER, SLUG)
+    bootstrap::bootstrap_owner(&app.pool, &app.config, OWNER, SLUG, false)
         .await
         .expect("bootstrap");
     let token = app.token(OWNER, "accept-invite").await;
@@ -54,7 +54,7 @@ async fn invite(owner: &mut Client<'_>, email: &str, role_id: &str) -> Value {
 #[tokio::test]
 async fn bootstrap_is_guarded_and_sets_no_password() {
     let app = App::new().await;
-    bootstrap::bootstrap_owner(&app.pool, &app.config, OWNER, SLUG)
+    bootstrap::bootstrap_owner(&app.pool, &app.config, OWNER, SLUG, false)
         .await
         .unwrap();
     assert_eq!(
@@ -63,11 +63,11 @@ async fn bootstrap_is_guarded_and_sets_no_password() {
     );
     let first = app.token(OWNER, "accept-invite").await;
     // Same pending address: only the invitation is replaced.
-    bootstrap::bootstrap_owner(&app.pool, &app.config, OWNER, SLUG)
+    bootstrap::bootstrap_owner(&app.pool, &app.config, OWNER, SLUG, false)
         .await
         .unwrap();
     let second = app.token(OWNER, "accept-invite").await;
-    let other = bootstrap::bootstrap_owner(&app.pool, &app.config, STAFF, SLUG).await;
+    let other = bootstrap::bootstrap_owner(&app.pool, &app.config, STAFF, SLUG, false).await;
     assert!(other.is_err());
 
     let mut client = app.client();
@@ -83,7 +83,7 @@ async fn bootstrap_is_guarded_and_sets_no_password() {
     let (status, _) = client.post("/auth/accept-invite", accept(&second)).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(
-        bootstrap::bootstrap_owner(&app.pool, &app.config, OWNER, SLUG)
+        bootstrap::bootstrap_owner(&app.pool, &app.config, OWNER, SLUG, false)
             .await
             .is_err()
     );

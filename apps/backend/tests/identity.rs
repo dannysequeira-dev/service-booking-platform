@@ -228,7 +228,10 @@ async fn unverified_registration_is_replaced_and_old_links_die() {
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     let (status, _) = ana
-        .post("/auth/verify-email", json!({ "token": new }))
+        .post(
+            "/auth/verify-email",
+            json!({ "token": new, "password": PASSWORD }),
+        )
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let reply = ana.try_login(EMAIL, "squatter password value").await;

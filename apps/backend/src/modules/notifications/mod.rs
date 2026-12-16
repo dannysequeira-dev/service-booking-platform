@@ -1,12 +1,17 @@
 //! Transactional outbox. Callers enqueue on the same transaction as the state change.
 
+mod admin;
 pub mod mail;
 pub mod worker;
 
-use axum::Router;
+use axum::{
+    routing::{get, post},
+    Router,
+};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::PgConnection;
+use utoipa::OpenApi;
 use uuid::Uuid;
 
 use crate::{app::AppState, config::Config, http::error::ApiError, shared::crypto};
@@ -14,7 +19,16 @@ use crate::{app::AppState, config::Config, http::error::ApiError, shared::crypto
 /// Paths are relative to `/api/v1`.
 pub fn routes() -> Router<AppState> {
     Router::new()
+        .route("/b/{slug}/admin/notifications", get(admin::list))
+        .route(
+            "/b/{slug}/admin/notifications/{id}/retry",
+            post(admin::retry),
+        )
 }
+
+#[derive(OpenApi)]
+#[openapi(paths(admin::list, admin::retry))]
+pub struct Api;
 
 pub const VERIFY_EMAIL: &str = "identity.verify_email";
 pub const RESET_PASSWORD: &str = "identity.reset_password";

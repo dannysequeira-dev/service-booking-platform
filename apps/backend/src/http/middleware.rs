@@ -1,11 +1,12 @@
 use std::{
     any::Any,
+    net::{IpAddr, SocketAddr},
     time::{Duration, Instant},
 };
 
 use axum::{
-    extract::{MatchedPath, Request, State},
-    http::{header, HeaderName, HeaderValue, Method},
+    extract::{ConnectInfo, MatchedPath, Request, State},
+    http::{header, HeaderMap, HeaderName, HeaderValue, Method},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -56,6 +57,32 @@ pub async fn request_context(request: Request, next: Next) -> Response {
             .insert(HeaderName::from_static("x-request-id"), value);
     }
     response
+}
+
+/// `X-Real-IP` is believed only from the ingress network. A peer with a public address
+/// is not the reverse proxy, so its header is replaced by the address it really has.
+pub async fn trusted_client_ip(mut request: Request, next: Next) -> Response {
+    let peer = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|info| info.0.ip().to_canonical());
+    if let Some(peer) = peer {
+        overwrite_untrusted(request.headers_mut(), peer);
+    }
+    next.run(request).await
+}
+
+fn overwrite_untrusted(headers: &mut HeaderMap, peer: IpAddr) {
+    let proxy = match peer {
+        IpAddr::V4(ip) => ip.is_private() || ip.is_loopback(),
+        // fc00::/7 (unique local) or ::1.
+        IpAddr::V6(ip) => ip.is_loopback() || (ip.segments()[0] & 0xfe00) == 0xfc00,
+    };
+    if !proxy {
+        if let Ok(value) = HeaderValue::from_str(&peer.to_string()) {
+            headers.insert("x-real-ip", value);
+        }
+    }
 }
 
 /// Adds defaults only where the handler did not set the header itself
@@ -114,4 +141,19 @@ pub async fn csrf_guard(State(state): State<AppState>, request: Request, next: N
         }
     }
     next.run(request).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_private_peers_may_name_the_client() {
+        for (peer, expected) in [("10.1.2.3", "198.51.100.1"), ("203.0.113.9", "203.0.113.9")] {
+            let mut headers = HeaderMap::new();
+            headers.insert("x-real-ip", HeaderValue::from_static("198.51.100.1"));
+            overwrite_untrusted(&mut headers, peer.parse().unwrap());
+            assert_eq!(headers["x-real-ip"], expected);
+        }
+    }
 }

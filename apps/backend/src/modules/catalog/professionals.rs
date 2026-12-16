@@ -152,8 +152,16 @@ pub struct ProfessionalRequest {
     /// The professional authorized the public profile; recorded once with a timestamp.
     #[serde(default)]
     pub publication_authorized: bool,
-    pub membership_id: Option<Uuid>,
+    /// Owner only, because it grants that member `own` access. `null` unlinks.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<Uuid>)]
+    pub membership_id: Option<Option<Uuid>>,
     pub active: Option<bool>,
+}
+
+/// Tells an explicit `null` apart from an absent field.
+fn present<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<Option<Uuid>>, D::Error> {
+    Option::<Uuid>::deserialize(value).map(Some)
 }
 
 async fn save(
@@ -197,10 +205,12 @@ async fn save(
     let active = body
         .active
         .unwrap_or_else(|| current.is_none_or(|c| c.active));
-    let membership = body
-        .membership_id
-        .or_else(|| current.and_then(|c| c.membership_id));
-    if let Some(membership) = body.membership_id {
+    let linked = current.and_then(|c| c.membership_id);
+    let membership = body.membership_id.unwrap_or(linked);
+    if membership != linked {
+        staff.require_owner()?;
+    }
+    if let Some(membership) = body.membership_id.flatten() {
         let free: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM memberships WHERE business_id = $1 AND id = $2)
              AND NOT EXISTS (SELECT 1 FROM professionals WHERE business_id = $1
