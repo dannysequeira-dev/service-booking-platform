@@ -1,0 +1,10 @@
+# Consistent checkout and Docker build inputs across PowerShell, WSL and Linux.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.zip binary

@@ -1,0 +1,10 @@
+# 12. Blueprint v2 validation (2026-12-16)
+
+This report records v2 design and agent/developer tooling validation (prior revision), not the unimplemented appointment app. V3 validation is documented separately in docs/13-v3-validation.md. No Rust, Next.js, PostgreSQL integration or browser app tests can pass until source exists.
+
+- Verified 15 agent YAML frontmatters: 3 Haiku readers, 4 Opus planners/reviewers, 8 Sonnet implementers. All preloaded skills resolve to 15 project skill folders; Haiku/Opus agent tool lists omit Bash/Edit/Write. Claude Code activation/model resolution and plugin download were not run on the owner's machine.
+- Parsed project settings JSON (opusplan; three configured plugins); parsed theme token JSON (explicit light). Reviewed actual upstream docs for subagents and plugin settings.
+- Verified eleven selected foreground/background combinations using WCAG relative-luminance calculation: navy on white 15.06:1, navy on pink 13.01:1, navy on blue 13.30:1, muted ink on white 5.78:1, secondary ink on canvas 7.53:1, white on navy 15.06:1, rose ink on rose 6.17:1, blue ink on blue 6.45:1, success 6.23:1, warning 5.89:1, danger 5.77:1. These are token checks only, not rendered-page accessibility evidence.
+- Node syntax check for scripts/graphify.mjs passed. Ten smoke assertions with a local executable stub (not Graphify): absent, refresh, fresh status, query, stale after code edit, deny stale query, refresh again, fresh, reject arbitrary --graph, deny unexpected memory overlay. Stub asserted code-only, no-label flags and provider environment stripped. Actual Graphify binary/Windows integration not exercised; verify pinned tool on owner's machine and do not claim graph generated yet.
+- Markdown fence/link checks passed. Archive integrity checked after packaging. Original v1 docs/contracts/legal drafts retained and amended where required.
+- No external plugin downloaded or executed, no upstream repos modified, no runtime application deployed, no credentials or real PII used.

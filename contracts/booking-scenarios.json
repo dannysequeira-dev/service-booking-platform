@@ -1,0 +1,43 @@
+{
+  "description": "Deterministic design fixtures for implementation tests, not production appointments. All times are local wall-clock on a synthetic Costa Rica date; use deterministic future clock in tests. Intervals are half-open.",
+  "timezone": "America/Costa_Rica",
+  "slotStepMinutes": 15,
+  "appointmentBufferMinutes": 30,
+  "services": [
+    {"id": "nails", "name": "Uñas"},
+    {"id": "haircut", "name": "Corte de pelo"},
+    {"id": "color", "name": "Tinte"}
+  ],
+  "professionals": [
+    {"id": "ana", "active": true, "published": true, "durationByService": {"nails": 60, "haircut": 45, "color": 75}},
+    {"id": "leo", "active": true, "published": true, "durationByService": {"nails": 45, "haircut": 30, "color": 90}},
+    {"id": "sole", "active": true, "published": true, "durationByService": {"haircut": 30}},
+    {"id": "inactive", "active": false, "published": true, "durationByService": {"nails": 30, "haircut": 30, "color": 30}}
+  ],
+  "bundle": {
+    "serviceIds": ["nails", "haircut", "color"],
+    "eligibleProfessionalIds": ["ana", "leo"],
+    "anaTotalServiceMinutes": 180,
+    "anaTotalBlockedMinutes": 210,
+    "leoTotalServiceMinutes": 165,
+    "leoTotalBlockedMinutes": 195
+  },
+  "caseStarts": [
+    {"case": "one buffer on 3 services", "professional": "ana", "serviceIds": ["nails", "haircut", "color"], "working": [["09:00","13:00"]], "occupied": [], "start": "09:00", "eligible": true, "serviceEnd": "12:00", "blockedUntil": "12:30"},
+    {"case": "another professional distinct duration", "professional": "leo", "serviceIds": ["nails", "haircut", "color"], "working": [["09:00","13:00"]], "occupied": [], "start": "09:00", "eligible": true, "serviceEnd": "11:45", "blockedUntil": "12:15"},
+    {"case": "one service same buffer", "professional": "ana", "serviceIds": ["nails"], "working": [["09:00","11:00"]], "occupied": [], "start": "09:00", "eligible": true, "serviceEnd": "10:00", "blockedUntil": "10:30"},
+    {"case": "exact closing fit", "professional": "ana", "serviceIds": ["nails","haircut","color"], "working": [["09:00","12:30"]], "occupied": [], "start": "09:00", "eligible": true, "serviceEnd": "12:00", "blockedUntil": "12:30"},
+    {"case": "one minute too short", "professional": "ana", "serviceIds": ["nails","haircut","color"], "working": [["09:00","12:29"]], "occupied": [], "start": "09:00", "eligible": false},
+    {"case": "existing completed buffer blocks", "professional": "ana", "serviceIds": ["nails"], "working": [["09:00","18:00"]], "occupied": [{"start":"09:00","blockedUntil":"12:30","status":"completed"}], "start": "12:00", "eligible": false},
+    {"case": "existing confirmed buffer blocks", "professional": "ana", "serviceIds": ["nails"], "working": [["09:00","18:00"]], "occupied": [{"start":"09:00","blockedUntil":"12:30","status":"confirmed"}], "start": "12:15", "eligible": false},
+    {"case": "adjacent blocked end", "professional": "ana", "serviceIds": ["nails"], "working": [["09:00","18:00"]], "occupied": [{"start":"09:00","blockedUntil":"12:30","status":"completed"}], "start": "12:30", "eligible": true, "serviceEnd":"13:30","blockedUntil":"14:00"},
+    {"case": "no-show retains buffer", "professional": "ana", "serviceIds": ["nails"], "working": [["09:00","18:00"]], "occupied": [{"start":"09:00","blockedUntil":"12:30","status":"no_show"}], "start": "12:15", "eligible": false},
+    {"case": "cancelled range not occupied", "professional": "ana", "serviceIds": ["nails"], "working": [["09:00","18:00"]], "occupied": [{"start":"09:00","blockedUntil":"12:30","status":"cancelled"}], "start": "12:15", "eligible": true, "serviceEnd":"13:15","blockedUntil":"13:45"},
+    {"case": "buffer crosses lunch", "professional": "ana", "serviceIds": ["nails"], "working": [["09:00","13:00"],["14:00","18:00"]], "occupied": [], "start": "12:00", "eligible": false},
+    {"case": "buffer crosses closure", "professional": "ana", "serviceIds": ["nails"], "working": [["09:00","13:00"]], "occupied": [], "start": "12:00", "eligible": false},
+    {"case": "gap before next appointment too short", "professional": "ana", "serviceIds": ["nails"], "working": [["09:00","18:00"]], "occupied": [{"start":"14:00","blockedUntil":"15:30","status":"confirmed"}], "start": "13:00", "eligible": false},
+    {"case": "missing professional assignment", "professional": "sole", "serviceIds": ["nails","haircut","color"], "working": [["09:00","18:00"]], "occupied": [], "start": "09:00", "eligible": false},
+    {"case": "inactive professional", "professional": "inactive", "serviceIds": ["nails","haircut","color"], "working": [["09:00","18:00"]], "occupied": [], "start": "09:00", "eligible": false},
+    {"case": "duplicate services refused", "professional": "ana", "serviceIds": ["nails","nails"], "working": [["09:00","18:00"]], "occupied": [], "start": "09:00", "eligible": false}
+  ]
+}

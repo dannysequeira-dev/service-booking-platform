@@ -1,0 +1,33 @@
+{
+  "name": "appointment-pastel-light",
+  "colorScheme": "light",
+  "colors": {
+    "canvas": "#F8FAFD",
+    "surface": "#FFFFFF",
+    "surfaceRose": "#FBEAF1",
+    "surfaceBlue": "#E8F2FC",
+    "accentRose": "#E9B8CF",
+    "accentBlue": "#B9D6F2",
+    "primary": "#142740",
+    "onPrimary": "#FFFFFF",
+    "text": "#142740",
+    "textSecondary": "#40536B",
+    "textMuted": "#56677D",
+    "roseInk": "#8A3E61",
+    "blueInk": "#235A85",
+    "border": "#DCE3EC",
+    "controlBorder": "#8195AC",
+    "focus": "#235A85",
+    "successInk": "#22654B",
+    "successSurface": "#E9F6EE",
+    "warningInk": "#835413",
+    "warningSurface": "#FFF3DB",
+    "dangerInk": "#A1354A",
+    "dangerSurface": "#FCE9ED"
+  },
+  "spacingPx": [4, 8, 12, 16, 24, 32, 48],
+  "radiusPx": {"control": 10, "panel": 14, "overlay": 16},
+  "typePx": {"caption": 13, "body": 16, "section": 22, "page": 30, "hero": 44},
+  "breakpointsPx": {"mobile": 360, "tablet": 768, "desktop": 1280},
+  "notes": "Conceptual product semantic roles; map to verified published Neshel-UI theme API; these are not asserted Neshel token names. No dark theme."
+}
