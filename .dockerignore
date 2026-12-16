@@ -22,3 +22,4 @@ backups
 **/*.crt
 **/*.pfx
 **/professional-media
+**/*.tsbuildinfo

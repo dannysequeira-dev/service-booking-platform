@@ -37,6 +37,8 @@ Stable codes: VALIDATION_ERROR 400/422, UNAUTHENTICATED 401, EMAIL_UNVERIFIED/PR
 
 Auth link routes use safe redirect allowlisting and explicit user action. Onboarding cannot accept nonexistent/stale policy versions; require latest mandatory policy before booking, not optional consents. Public availability is rate-limited.
 
+Identity refinements (implemented): `accept-invite` also takes givenNames, familyNames and password when the invited address has no verified account (the emailed token proves the mailbox); a verified account must be signed in and match. `legal` in register/onboarding/acceptances is {termsDocumentId, privacyDocumentId, acceptTerms, acknowledgePrivacy, processingConsent}; `whatsappConsent` is {granted, noticeDocumentId}. Mail links are /verify-email, /reset-password and /accept-invite with `#token=`.
+
 ## Customer
 
 Requires verified email, active account and complete self-service CRM profile (names, email, WhatsApp-capable phone, country/address line) for booking; legal onboarding required for mutations that need it, but permit account/history, consent withdrawal and privacy requests even when new terms pending.
@@ -56,6 +58,8 @@ Requires verified email, active account and complete self-service CRM profile (n
 | GET B/me/privacy-requests | cursor | own request status |
 
 Self-service client created/linked transactionally at registration/onboarding; require complete profile and verified email before booking. Address object: {countryCode, line, province?, locality?, district?}; first two required, bound length, no geocoding. Phone E.164 WhatsApp-capable entered separately from optional consent; verified destination required for sends. Internal invite does not require residential address. No clientId accepted in self booking. Professional list shows only published, active, all services. Preserve serviceIds order; changing selection invalidates quote and time. Quote fingerprint is opaque server-derived canonical hash/HMAC of business, professional, ordered item IDs/versions, durations/prices and buffer, not a hold or authorization. Compare under lock; stale -> 409 QUOTE_CHANGED and show fresh preview; slot conflict -> SLOT_UNAVAILABLE. Reschedule preview uses existing serviceIds and target professional current assignments; do not charge, accept no price/end/duration from customer. Response always distinguish serviceEndAt vs blockedUntilAt.
+
+Booking refinements (implemented): appointment, catalog and schedule admin lists are {items, nextCursor}; public services/professionals are arrays. cancel `reasonCategory` is schedule_conflict | no_longer_needed | other (optional); `customerVisibleReason` is staff only. Slots also carry `utcOffsetMinutes`. QUOTE_CHANGED carries no preview: refetch availability. Outcome needs a started appointment; customer changes after the cancellation cutoff return INVALID_TRANSITION. Appointments list ascending when `from` is set (or neither bound), otherwise descending; staff also filter by local `date`. Photo upload is multipart `file` + `photoConsent=true` on B/admin/professionals/{id}/photo. Schedule times are local `HH:MM` strings (`24:00` = end of day).
 
 ## Staff / owner
 

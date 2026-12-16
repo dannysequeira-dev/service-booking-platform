@@ -1,0 +1,308 @@
+@import "@neshel-ui/config/tokens.css";
+@import "@neshel-ui/layout/styles.css";
+@import "@neshel-ui/typography/styles.css";
+@import "@neshel-ui/components/styles.css";
+
+/* Semantic roles from design/theme.tokens.json mapped to Neshel's theme variables. Light only:
+   no prefers-color-scheme branch and the root is pinned to data-neshel-theme="light". */
+:root,
+[data-neshel-theme="light"] {
+  color-scheme: light;
+  --neshel-background: #f8fafd;
+  --neshel-foreground: #142740;
+  --neshel-surface: #ffffff;
+  --neshel-surface-foreground: #142740;
+  --neshel-muted: #e8f2fc;
+  --neshel-muted-foreground: #56677d;
+  --neshel-primary: #142740;
+  --neshel-primary-foreground: #ffffff;
+  --neshel-secondary: #e8f2fc;
+  --neshel-secondary-foreground: #142740;
+  --neshel-accent: #fbeaf1;
+  --neshel-accent-foreground: #142740;
+  --neshel-destructive: #a1354a;
+  --neshel-destructive-foreground: #ffffff;
+  --neshel-success: #22654b;
+  --neshel-success-foreground: #ffffff;
+  --neshel-warning: #fff3db;
+  --neshel-warning-foreground: #835413;
+  --neshel-selected: #fbeaf1;
+  --neshel-selected-foreground: #142740;
+  --neshel-disabled: #eef1f6;
+  --neshel-disabled-foreground: #56677d;
+  --neshel-border: #dce3ec;
+  --neshel-input: #8195ac;
+  --neshel-focus: #235a85;
+  --neshel-radius-base: 0.625rem;
+  --neshel-font-body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --neshel-font-display: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --app-text-secondary: #40536b;
+  --app-surface-rose: #fbeaf1;
+  --app-surface-blue: #e8f2fc;
+  --app-blue-ink: #235a85;
+  --app-success-ink: #22654b;
+  --app-success-surface: #e9f6ee;
+  --app-warning-ink: #835413;
+  --app-warning-surface: #fff3db;
+  --app-danger-ink: #a1354a;
+  --app-danger-surface: #fce9ed;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--neshel-background);
+  color: var(--neshel-foreground);
+  font-family: var(--neshel-font-body);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+a:not([class*="neshel-"]) {
+  color: var(--app-blue-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--neshel-focus);
+  outline-offset: 2px;
+}
+
+.neshel-button,
+.neshel-input {
+  min-block-size: 2.75rem;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+}
+
+.app-skip {
+  position: absolute;
+  inset-inline-start: 8px;
+  inset-block-start: -100px;
+  z-index: 100;
+  padding: 12px 16px;
+  background: var(--neshel-surface);
+  border: 2px solid var(--neshel-focus);
+  border-radius: 10px;
+}
+.app-skip:focus {
+  inset-block-start: 8px;
+}
+.app-main {
+  padding-block: 32px 48px;
+  min-block-size: 70vh;
+}
+.app-narrow {
+  max-inline-size: 30rem;
+  margin-inline: auto;
+}
+.app-medium {
+  max-inline-size: 53.75rem;
+  margin-inline: auto;
+}
+.app-footer {
+  border-block-start: 1px solid var(--neshel-border);
+  padding-block: 24px;
+  font-size: 0.875rem;
+}
+.app-footer a {
+  display: inline-block;
+  padding-block: 10px;
+}
+.app-secondary {
+  color: var(--app-text-secondary);
+  margin: 0;
+}
+.app-caption {
+  color: var(--neshel-muted-foreground);
+  font-size: 0.8125rem;
+  margin: 0;
+}
+.app-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.app-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.app-row-between {
+  justify-content: space-between;
+}
+.app-tnum {
+  font-variant-numeric: tabular-nums;
+}
+.app-field {
+  display: grid;
+  gap: 6px;
+}
+.app-field-error {
+  color: var(--app-danger-ink);
+  font-size: 0.875rem;
+  margin: 0;
+}
+textarea.neshel-input {
+  min-block-size: 6rem;
+}
+fieldset.app-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  flex: none;
+  accent-color: var(--neshel-primary);
+}
+.app-choice {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px;
+  border: 1px solid var(--neshel-input);
+  border-radius: 14px;
+  background: var(--neshel-surface);
+  cursor: pointer;
+  min-block-size: 2.75rem;
+}
+.app-choice:has(input:checked) {
+  background: var(--app-surface-rose);
+  border-color: var(--neshel-primary);
+}
+.app-check {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding-block: 8px;
+}
+.app-avatar {
+  inline-size: 4rem;
+  block-size: 4rem;
+  border-radius: 9999px;
+  object-fit: cover;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--app-surface-blue);
+  font-weight: 600;
+}
+
+.app-alert {
+  border: 1px solid currentcolor;
+  border-radius: 10px;
+  padding: 12px 16px;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.app-alert > p {
+  margin: 0;
+}
+.app-alert-info {
+  color: var(--app-blue-ink);
+  background: var(--app-surface-blue);
+}
+.app-alert-success {
+  color: var(--app-success-ink);
+  background: var(--app-success-surface);
+}
+.app-alert-warning {
+  color: var(--app-warning-ink);
+  background: var(--app-warning-surface);
+}
+.app-alert-danger {
+  color: var(--app-danger-ink);
+  background: var(--app-danger-surface);
+}
+
+.app-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+.app-steps li {
+  padding: 4px 12px;
+  border: 1px solid var(--neshel-border);
+  border-radius: 9999px;
+  color: var(--app-text-secondary);
+}
+.app-steps li[aria-current="step"] {
+  background: var(--app-surface-blue);
+  border-color: var(--neshel-primary);
+  color: var(--neshel-foreground);
+  font-weight: 600;
+}
+.app-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: 8px;
+}
+.app-slot {
+  min-block-size: 2.75rem;
+  border: 1px solid var(--neshel-input);
+  border-radius: 10px;
+  background: var(--app-surface-blue);
+  color: var(--neshel-foreground);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.app-slot[aria-pressed="true"] {
+  background: var(--neshel-primary);
+  border-color: var(--neshel-primary);
+  color: var(--neshel-primary-foreground);
+}
+.app-summary {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+.app-summary dt {
+  color: var(--app-text-secondary);
+}
+.app-summary dd {
+  margin: 0;
+}
+.app-changed {
+  background: var(--app-warning-surface);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .neshel-button.app-desktop-only {
+    display: none;
+  }
+}

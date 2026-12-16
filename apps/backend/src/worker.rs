@@ -1,0 +1,60 @@
+use std::{path::PathBuf, sync::Arc, time::Duration};
+
+use crate::{
+    app::shutdown_signal,
+    config::Config,
+    db,
+    modules::notifications::{mail::Mailer, worker as notifications},
+};
+
+pub const HEARTBEAT_MAX_AGE: Duration = Duration::from_secs(180);
+
+pub fn heartbeat_path() -> PathBuf {
+    std::env::temp_dir().join("booking-worker.heartbeat")
+}
+
+/// Polling loop. Each tick delivers due jobs and purges expired security records.
+pub async fn run(config: Arc<Config>) -> anyhow::Result<()> {
+    let pool = db::connect(config.database_url.expose()).await?;
+    let mailer = Mailer::from_config(&config.email)?;
+    let mut ticker = tokio::time::interval(Duration::from_secs(config.worker.poll_seconds));
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let shutdown = shutdown_signal();
+    tokio::pin!(shutdown);
+    tracing::info!("worker started");
+    loop {
+        tokio::select! {
+            () = &mut shutdown => break,
+            _ = ticker.tick() => {
+                if db::ping(&pool).await.is_err() {
+                    tracing::warn!("worker heartbeat: database unreachable");
+                    continue;
+                }
+                if tokio::fs::write(heartbeat_path(), b"ok").await.is_err() {
+                    tracing::warn!("worker heartbeat: cannot write heartbeat file");
+                }
+                // Error text may carry row data: log the fact only.
+                if notifications::process_due(&pool, &config, &mailer).await.is_err() {
+                    tracing::warn!("notification processing failed");
+                }
+                if purge(&pool).await.is_err() {
+                    tracing::warn!("expired record purge failed");
+                }
+            }
+        }
+    }
+    pool.close().await;
+    tracing::info!("worker stopped");
+    Ok(())
+}
+
+async fn purge(pool: &sqlx::PgPool) -> sqlx::Result<()> {
+    for statement in [
+        "DELETE FROM rate_limits WHERE expires_at < now()",
+        "DELETE FROM identity_tokens WHERE expires_at < now() - interval '1 day'",
+        "DELETE FROM sessions WHERE absolute_expires_at < now() - interval '1 day'",
+    ] {
+        sqlx::query(statement).execute(pool).await?;
+    }
+    Ok(())
+}

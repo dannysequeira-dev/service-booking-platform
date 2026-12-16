@@ -1,0 +1,55 @@
+"use client";
+import { Button } from "@neshel-ui/components";
+import { Stack } from "@neshel-ui/layout";
+import Link from "next/link";
+import { t } from "@/i18n/es-CR";
+import { api } from "@/lib/api";
+import type { AuthConfig } from "@/lib/types";
+import { useResource } from "@/lib/use-resource";
+import { safeNext } from "@/lib/validation";
+import { Field, useForm } from "../form";
+import { PageTitle } from "../ui";
+
+/** Buttons only for providers the server reports as enabled. */
+export function ProviderButtons() {
+  const config = useResource("auth-config", () => api.get<AuthConfig>("/auth/config"));
+  const providers = config.data?.providers;
+  if (!providers?.google && !providers?.microsoft) return null;
+  return (
+    <div className="app-row">
+      {(["google", "microsoft"] as const).map((name) =>
+        providers[name] ? (
+          <Button key={name} asChild variant="outline">
+            <a href={`/api/v1/auth/oidc/${name}/start`}>{t.auth[name]}</a>
+          </Button>
+        ) : null,
+      )}
+    </div>
+  );
+}
+
+export function LoginForm({ next }: { next?: string }) {
+  const form = useForm(["email", "password"], async (values) => {
+    await api.post("/auth/login", { body: { email: values.email!.trim(), password: values.password } });
+    // The CSRF token is bound to the old cookie; a full navigation also reloads the session.
+    window.location.assign(safeNext(next));
+  });
+  return (
+    <Stack space="6" className="app-narrow">
+      <PageTitle>{t.auth.login}</PageTitle>
+      <form onSubmit={form.onSubmit} noValidate>
+        <Stack space="4">
+          {form.summary}
+          <Field name="email" type="email" label={t.fields.email} error={form.errors.email} autoComplete="email" required />
+          <Field name="password" type="password" label={t.fields.password} error={form.errors.password} autoComplete="current-password" required />
+          <Button type="submit" fullWidth loading={form.pending}>{t.auth.login}</Button>
+        </Stack>
+      </form>
+      <ProviderButtons />
+      <div className="app-row app-row-between">
+        <Link href="/forgot-password">{t.auth.forgot}</Link>
+        <Link href={`/registro${next ? `?next=${encodeURIComponent(safeNext(next))}` : ""}`}>{t.auth.noAccount}</Link>
+      </div>
+    </Stack>
+  );
+}

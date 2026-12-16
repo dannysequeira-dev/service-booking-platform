@@ -1,0 +1,15 @@
+{
+  "name": "service-booking-platform",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@12.16.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "doctor": "node scripts/doctor.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "quality": "node scripts/quality.mjs",
+    "test:ingress": "node ops/nginx/test.mjs"
+  }
+}
