@@ -1,6 +1,6 @@
 # Implementation status (2026-12-16)
 
-A working local MVP with synthetic data. **Not approved for production**: no real provider has been contacted, no legal text is approved, and CI has not yet run on GitHub.
+A working local MVP with synthetic data. **Not approved for production**: no real provider has been contacted, and no legal text is approved.
 
 ## Gate evidence
 
@@ -18,6 +18,8 @@ A working local MVP with synthetic data. **Not approved for production**: no rea
 | Release images built, all nonroot | pass |
 | Gateway smoke, before and after restart | 8 passed both times |
 | Playwright (Chromium 360 px and 1280 px) | 37 passed, 3 skipped (desktop- or wide-only cases on mobile) |
+
+GitHub Actions ran the same gate on `ubuntu-24.04` for `0714f10` (documentation-only changes after `70c415d`): **success**, [run 49965259682](https://github.com/dannysequeira-dev/service-booking-platform/actions/runs/49965259682).
 
 Also run outside the gate: `node scripts/backup.mjs` restore drill (42 tables, 1 synthetic media file) and `node scripts/smoke.mjs` from PowerShell (8 passed).
 
@@ -53,7 +55,7 @@ PASS means automated evidence exists locally. PARTIAL names what is missing.
 | Email | Working against Mailpit; real SMTP untested |
 | WhatsApp | Fake driver verified; Meta adapter untested live; disabled by default outside the gate's `.env` |
 | Google / Microsoft sign-in | Implemented, disabled by default, mocked tests only |
-| CI (`.github/workflows/ci.yml`) | Written, **never run** (not pushed) |
+| CI (`.github/workflows/ci.yml`) | Passing on pull request #1; not yet a required check |
 
 ## Reviews
 
