@@ -3,7 +3,8 @@
 # Native nginx variables are preserved.
 
 # Docker DNS, re-resolved so recreated api/web containers are picked up without a reload.
-resolver 127.0.0.11 valid=10s ipv6=off;
+# Short cache: recreated or restarted containers can come back on different addresses.
+resolver 127.0.0.11 valid=2s ipv6=off;
 resolver_timeout 3s;
 
 # Loopback-only container healthcheck.

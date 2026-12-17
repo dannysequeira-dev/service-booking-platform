@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
+import https from "node:https";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -108,6 +109,22 @@ function cargo(args, { network, capture: captured = false, variables = [] } = {}
 }
 
 const results = [];
+
+// Restarted containers may change address; the gateway must follow within this bound.
+async function gatewayRecovers(path, limitMs = 15_000) {
+  const ca = readFileSync(join(tlsDir, "fullchain.pem"));
+  const started = Date.now();
+  for (;;) {
+    const status = await new Promise((done) =>
+      https
+        .get({ host: "localhost", port: 18443, path, ca, agent: false, timeout: 3000 }, (res) => { res.resume(); done(res.statusCode); })
+        .on("timeout", function () { this.destroy(); })
+        .on("error", (error) => done(error.code)));
+    if (status === 200) return console.log(`${path} recovered in ${Date.now() - started} ms`);
+    assert(Date.now() - started < limitMs, `${path} still ${status} after ${limitMs} ms`);
+    await new Promise((done) => setTimeout(done, 500));
+  }
+}
 let rustTests = null;
 
 const steps = [
@@ -194,9 +211,11 @@ const steps = [
       http.get("http://127.0.0.1:18025/api/v1/info", (res) => { res.resume(); done(res.statusCode); }).on("error", reject));
     assert(status === 200, `status ${status}`);
   }],
-  ["restart recovers", () => {
+  ["restart recovers", async () => {
     compose(["restart", "api", "web", "worker"]);
     compose(["up", "-d", "--no-build", "--wait", "--wait-timeout", "180"]);
+    await gatewayRecovers("/");
+    await gatewayRecovers("/api/v1/health/ready");
     exec(process.execPath, ["scripts/smoke.mjs"], { env: { ...env, SMOKE_CA_FILE: join(tlsDir, "fullchain.pem") } });
   }],
   ["Playwright end-to-end", () => {
