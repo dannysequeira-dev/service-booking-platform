@@ -32,6 +32,10 @@ fn key() -> &'static KeyPair {
 struct Next {
     claims: Value,
     wrong_key: bool,
+    /// Forged header: `none`, `hs256` or `nokid`.
+    forge: &'static str,
+    /// `issuer` advertised on the signing key.
+    key_issuer: Option<String>,
     /// Form of the last token request.
     exchanged: String,
 }
@@ -71,6 +75,45 @@ fn sign(claims: &Value, wrong_key: bool) -> String {
     format!("{input}.{}", encode(&signature))
 }
 
+/// Algorithm confusion and header tricks. HS256 is keyed with the public modulus.
+fn forged(claims: &Value, forge: &str) -> String {
+    let header = match forge {
+        "none" => json!({ "alg": "none", "kid": "k1" }),
+        "hs256" => json!({ "alg": "HS256", "typ": "JWT", "kid": "k1" }),
+        _ => json!({ "alg": "RS256", "typ": "JWT" }),
+    };
+    let input = format!(
+        "{}.{}",
+        encode(header.to_string().as_bytes()),
+        encode(claims.to_string().as_bytes())
+    );
+    match forge {
+        "none" => format!("{input}."),
+        "hs256" => {
+            let public = key().public_key();
+            let secret = aws_lc_rs::hmac::Key::new(
+                aws_lc_rs::hmac::HMAC_SHA256,
+                public.modulus().big_endian_without_leading_zero(),
+            );
+            let tag = aws_lc_rs::hmac::sign(&secret, input.as_bytes());
+            format!("{input}.{}", encode(tag.as_ref()))
+        }
+        // Properly signed, only the key ID is missing.
+        _ => {
+            let pair = key();
+            let mut signature = vec![0; pair.public_modulus_len()];
+            pair.sign(
+                &RSA_PKCS1_SHA256,
+                &SystemRandom::new(),
+                input.as_bytes(),
+                &mut signature,
+            )
+            .unwrap();
+            format!("{input}.{}", encode(&signature))
+        }
+    }
+}
+
 async fn serve_issuer(State(issuer): State<Issuer>, uri: Uri, body: String) -> String {
     let base = &issuer.url;
     let path = uri.path();
@@ -92,13 +135,20 @@ async fn serve_issuer(State(issuer): State<Issuer>, uri: Uri, body: String) -> S
     let mut next = issuer.next.lock().unwrap();
     if path == "/keys" {
         let public = key().public_key();
-        return json!({ "keys": [{ "kty": "RSA", "kid": "k1", "use": "sig",
+        let mut jwk = json!({ "kty": "RSA", "kid": "k1", "use": "sig",
             "n": encode(public.modulus().big_endian_without_leading_zero()),
-            "e": encode(public.exponent().big_endian_without_leading_zero()) }] })
-        .to_string();
+            "e": encode(public.exponent().big_endian_without_leading_zero()) });
+        if let Some(issuer) = &next.key_issuer {
+            jwk["issuer"] = json!(issuer);
+        }
+        return json!({ "keys": [jwk] }).to_string();
     }
     next.exchanged = body;
-    json!({ "id_token": sign(&next.claims, next.wrong_key), "access_token": "unused" }).to_string()
+    let token = match next.forge {
+        "" => sign(&next.claims, next.wrong_key),
+        forge => forged(&next.claims, forge),
+    };
+    json!({ "id_token": token, "access_token": "unused" }).to_string()
 }
 
 async fn issuer() -> Issuer {
@@ -416,4 +466,122 @@ async fn microsoft_issuer_must_match_the_tenant() {
         sign_in(&mut organizations.client(), &issuer, mixed).await,
         "ingresar?error=oidc_failed"
     );
+}
+
+#[tokio::test]
+async fn forged_headers_and_foreign_key_issuers_are_rejected() {
+    let issuer = issuer().await;
+    let app = app(&issuer, "common").await;
+    let claims = |nonce: &str| google(&issuer, nonce, "g-9", "x@example.test");
+    for forge in ["none", "hs256", "nokid"] {
+        issuer.next.lock().unwrap().forge = forge;
+        assert_eq!(
+            sign_in(&mut app.client(), &issuer, claims).await,
+            "ingresar?error=oidc_failed",
+            "{forge}"
+        );
+    }
+    issuer.next.lock().unwrap().forge = "";
+    issuer.next.lock().unwrap().key_issuer = Some("https://evil.example/{tenantid}/v2.0".into());
+    let tenant = |nonce: &str| microsoft(&issuer, nonce, TENANT, "org@example.test");
+    assert_eq!(
+        sign_in(&mut app.client(), &issuer, tenant).await,
+        "ingresar?error=oidc_failed"
+    );
+    assert_eq!(app.count("SELECT count(*) FROM users").await, 0);
+    issuer.next.lock().unwrap().key_issuer = Some(format!("{}/{{tenantid}}/v2.0", issuer.url));
+    assert_eq!(
+        sign_in(&mut app.client(), &issuer, tenant).await,
+        "onboarding"
+    );
+}
+
+/// What the visitor can observe after a provider sign-in and onboarding.
+async fn observed(app: &App, issuer: &Issuer, subject: &str, email: &str) -> Value {
+    let mut client = app.client();
+    client.preauth().await;
+    let target = sign_in(&mut client, issuer, |nonce| {
+        let mut token = microsoft(issuer, nonce, TENANT, email);
+        token["sub"] = json!(subject);
+        token
+    })
+    .await;
+    let (status, me) = client.get("/auth/me").await;
+    assert_eq!(status, StatusCode::OK);
+    client.csrf = me["csrfToken"].as_str().map(str::to_owned);
+    let mut body = app.registration(email).await;
+    body.as_object_mut().unwrap().remove("password");
+    let (onboarded, reply) = client.post("/auth/complete-onboarding", body).await;
+    assert_eq!(onboarded, StatusCode::NO_CONTENT, "{reply}");
+    json!({ "target": target, "emailVerified": me["emailVerified"],
+            "onboardingRequired": me["onboardingRequired"], "hasPassword": me["hasPassword"],
+            "linkedProviders": me["linkedProviders"], "memberships": me["memberships"],
+            "sameEmail": me.to_string().contains(email) })
+}
+
+#[tokio::test]
+async fn unasserted_email_does_not_reveal_an_existing_account() {
+    let issuer = issuer().await;
+    let app = app(&issuer, "common").await;
+    let existing = "cliente@example.test";
+    app.customer(existing).await;
+    let taken = observed(&app, &issuer, "ms-1", existing).await;
+    let fresh = observed(&app, &issuer, "ms-2", "nueva@example.test").await;
+    assert_eq!(taken["target"], "onboarding");
+    assert_eq!(taken, fresh);
+    // The proven account is untouched and the shadow can never be verified.
+    assert_eq!(
+        app.count(
+            "SELECT count(*) FROM external_identities e JOIN users u ON u.id = e.user_id
+             WHERE u.email_normalized = 'cliente@example.test'"
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        app.count(
+            "SELECT count(*) FROM identity_tokens t JOIN users u ON u.id = t.user_id
+             WHERE u.email_normalized LIKE 'shadow:%' AND t.target_email = u.email_normalized"
+        )
+        .await,
+        0
+    );
+
+    // The owner can still link that identity to the real account.
+    let mut owner = app.client();
+    owner.login(existing, PASSWORD).await;
+    let (status, body) = owner
+        .post("/auth/oidc/microsoft/link", json!({ "password": PASSWORD }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let flow = flow(body["authorizationUrl"].as_str().unwrap());
+    let mut claims = microsoft(&issuer, &flow.nonce, TENANT, existing);
+    claims["sub"] = json!("ms-1");
+    issuer.next.lock().unwrap().claims = claims;
+    assert_eq!(
+        finish(&mut owner, "microsoft", &flow.state).await,
+        "cuenta/perfil?linked=microsoft"
+    );
+}
+
+#[tokio::test]
+async fn provider_sign_up_reclaims_a_never_verified_registration() {
+    let issuer = issuer().await;
+    let app = app(&issuer, "common").await;
+    let email = "pendiente@example.test";
+    let mut squatter = app.client();
+    squatter.preauth().await;
+    let body = app.registration(email).await;
+    assert_eq!(
+        squatter.post("/auth/register", body).await.0,
+        StatusCode::ACCEPTED
+    );
+    let claims = |nonce: &str| google(&issuer, nonce, "g-7", email);
+    let mut client = app.client();
+    assert_eq!(sign_in(&mut client, &issuer, claims).await, "onboarding");
+    let (_, me) = client.get("/auth/me").await;
+    assert_eq!(me["linkedProviders"], json!(["google"]));
+    assert_eq!(me["hasPassword"], false);
+    assert_eq!(app.count("SELECT count(*) FROM users").await, 1);
+    assert_eq!(app.count("SELECT count(*) FROM identity_tokens").await, 0);
 }

@@ -199,6 +199,14 @@ pub async fn windows(
     Ok(merge(found))
 }
 
+/// The status list and `&&` range match the exclusion constraint, so its GiST index
+/// serves this query (`$1` business, `$2` professional, `[$3, $4)`, `$5` excluded ID).
+pub const OCCUPIED_SQL: &str = "SELECT blocked_start_at, blocked_end_at FROM appointments
+    WHERE business_id = $1 AND professional_id = $2
+      AND status IN ('confirmed', 'completed', 'no_show')
+      AND tstzrange(blocked_start_at, blocked_end_at, '[)') && tstzrange($3, $4, '[)')
+      AND ($5::uuid IS NULL OR id <> $5)";
+
 /// Blocked ranges that still occupy the professional; cancelled ones do not.
 async fn occupied(
     conn: &mut PgConnection,
@@ -207,19 +215,14 @@ async fn occupied(
     range: Window,
     exclude: Option<Uuid>,
 ) -> sqlx::Result<Vec<Window>> {
-    let rows: Vec<(DateTime<Utc>, DateTime<Utc>)> = sqlx::query_as(
-        "SELECT blocked_start_at, blocked_end_at FROM appointments
-         WHERE business_id = $1 AND professional_id = $2
-           AND status IN ('confirmed', 'completed', 'no_show')
-           AND blocked_end_at > $3 AND blocked_start_at < $4 AND ($5::uuid IS NULL OR id <> $5)",
-    )
-    .bind(business_id)
-    .bind(professional_id)
-    .bind(range.from)
-    .bind(range.to)
-    .bind(exclude)
-    .fetch_all(conn)
-    .await?;
+    let rows: Vec<(DateTime<Utc>, DateTime<Utc>)> = sqlx::query_as(OCCUPIED_SQL)
+        .bind(business_id)
+        .bind(professional_id)
+        .bind(range.from)
+        .bind(range.to)
+        .bind(exclude)
+        .fetch_all(conn)
+        .await?;
     Ok(rows
         .into_iter()
         .map(|(from, to)| Window { from, to })

@@ -174,18 +174,42 @@ async fn anonymization_keeps_history_and_closes_the_unused_account() {
     let mut owner = app.owner().await;
     let mut customer = app.customer(CUSTOMER).await;
     let appointment = book(&mut customer, 9).await;
+    let client_id = app.client_id(CUSTOMER).await;
+    let note = admin(&format!("clients/{client_id}/notes"));
+    let (status, _) = owner
+        .post(&note, json!({ "body": "Prefiere la mañana" }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
     let one = deletion(&mut owner, &mut customer).await;
     let anonymize = format!("{one}/anonymize");
     let (status, body) = owner.post(&anonymize, json!({})).await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"]["appointmentIds"][0], appointment["id"]);
     cancel(&mut customer, &appointment).await;
+    app.exec(
+        "UPDATE appointment_events SET customer_visible_reason = 'Razón privada';
+         UPDATE appointments SET customer_visible_reason = 'Razón privada'",
+    )
+    .await;
+    const STORED: &str = "SELECT count(*) FROM idempotency_keys WHERE result_body IS NOT NULL";
+    assert!(app.count(STORED).await > 0);
     let (status, done) = owner.post(&anonymize, json!({})).await;
     assert_eq!(status, StatusCode::OK, "{done}");
     assert_eq!(done["status"], "fulfilled");
 
     assert_eq!(app.count("SELECT count(*) FROM appointments").await, 1);
     assert_eq!(app.count("SELECT count(*) FROM appointment_items").await, 1);
+    assert_eq!(app.count(STORED).await, 0, "stored responses are cleared");
+    assert_eq!(
+        app.count(
+            "SELECT (SELECT count(*) FROM client_notes WHERE body <> '' OR deleted_at IS NULL)
+                 + (SELECT count(*) FROM appointment_events
+                    WHERE customer_visible_reason IS NOT NULL)
+                 + (SELECT count(*) FROM appointments WHERE customer_visible_reason IS NOT NULL)"
+        )
+        .await,
+        0
+    );
     assert_eq!(
         app.count(
             "SELECT count(*) FROM clients WHERE status = 'anonymized' AND email IS NULL
@@ -255,4 +279,112 @@ async fn anonymization_never_crosses_businesses() {
     // The other business's owner queue is not reachable from here.
     let foreign = "/b/other-salon/admin/privacy-requests";
     assert_eq!(owner.get(foreign).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn expired_idempotency_rows_are_purged() {
+    let app = App::new().await;
+    let mut customer = app.customer(CUSTOMER).await;
+    book(&mut customer, 9).await;
+    book(&mut customer, 11).await;
+    app.exec(
+        "UPDATE idempotency_keys SET created_at = now() - interval '3 days',
+             expires_at = now() - interval '1 minute'
+         WHERE ctid = (SELECT ctid FROM idempotency_keys LIMIT 1)",
+    )
+    .await;
+    booking_api::worker::purge(&app.pool).await.expect("purge");
+    assert_eq!(app.count("SELECT count(*) FROM idempotency_keys").await, 1);
+}
+
+#[tokio::test]
+async fn publication_never_goes_back_and_keeps_the_text_in_force() {
+    let app = App::new().await;
+    let mut owner = app.owner().await;
+    let documents = admin("legal/documents");
+    let mut ids = Vec::new();
+    for version in [2, 3] {
+        let draft = json!({ "kind": "terms", "locale": "es-CR",
+                            "content": format!("# DEMO v{version}") });
+        let (status, created) = owner.post(&documents, draft).await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        ids.push(created["id"].as_str().unwrap().to_owned());
+    }
+    let publish = |id: &str| format!("{documents}/{id}/publish");
+    // A scheduled version leaves the current one in force.
+    let later = chrono::Utc::now() + chrono::Duration::days(30);
+    let (status, body) = owner
+        .post(&publish(&ids[1]), json!({ "effectiveAt": later }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = owner.post(&publish(&ids[0]), json!({})).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+
+    // A newer immediate publication supersedes only what was already effective.
+    let draft = json!({ "kind": "terms", "locale": "es-CR", "content": "# DEMO v4" });
+    let (_, fourth) = owner.post(&documents, draft).await;
+    let (status, body) = owner
+        .post(&publish(fourth["id"].as_str().unwrap()), json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let statuses: Vec<(i32, String)> = sqlx::query_as(
+        "SELECT version, status FROM legal_documents WHERE kind = 'terms' ORDER BY version",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    let expected = [
+        (1, "superseded"),
+        (2, "draft"),
+        (3, "published"),
+        (4, "published"),
+    ];
+    assert_eq!(statuses, expected.map(|(v, s)| (v, s.to_owned())).to_vec());
+}
+
+#[tokio::test]
+async fn due_date_only_extends_within_bounds_with_an_audited_reason() {
+    let app = App::new().await;
+    let mut owner = app.owner().await;
+    let mut customer = app.customer(CUSTOMER).await;
+    let (_, request) = customer
+        .post(&requests(), json!({ "type": "access" }))
+        .await;
+    let one = admin(&format!(
+        "privacy-requests/{}",
+        request["id"].as_str().unwrap()
+    ));
+    let time = |field: &str| {
+        request[field]
+            .as_str()
+            .unwrap()
+            .parse::<chrono::DateTime<chrono::Utc>>()
+            .unwrap()
+    };
+    let (due, received) = (time("dueAt"), time("receivedAt"));
+    let day = chrono::Duration::days(1);
+    let extended = due + day * 3;
+    for body in [
+        json!({ "dueAt": due - day, "dueReason": "antes" }),
+        json!({ "dueAt": due, "dueReason": "igual" }),
+        json!({ "dueAt": received + day * 31, "dueReason": "demasiado" }),
+        json!({ "dueAt": extended }),
+        json!({ "dueAt": extended, "dueReason": "  " }),
+    ] {
+        let (status, reply) = owner.request(Method::PATCH, &one, body.clone()).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body} {reply}");
+    }
+    let body = json!({ "dueAt": extended, "dueReason": "Volumen de registros" });
+    let (status, reply) = owner.request(Method::PATCH, &one, body).await;
+    assert_eq!(status, StatusCode::OK, "{reply}");
+    assert_eq!(
+        app.count(
+            "SELECT count(*) FROM audit_events WHERE action = 'privacy.reviewed'
+                 AND metadata->'dueExtension'->>'reason' = 'Volumen de registros'
+                 AND (metadata->'dueExtension'->>'to')::timestamptz
+                     > (metadata->'dueExtension'->>'from')::timestamptz"
+        )
+        .await,
+        1
+    );
 }

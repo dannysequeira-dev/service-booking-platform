@@ -1150,6 +1150,103 @@
         }
       }
     },
+    "/api/v1/b/{slug}/admin/availability": {
+      "get": {
+        "tags": [
+          "appointments"
+        ],
+        "summary": "Preview for staff: also covers active professionals whose profile is not published.",
+        "operationId": "getStaffAvailability",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceIds",
+            "in": "query",
+            "description": "Ordered, comma-separated service IDs.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "professionalId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "fromLocalDate",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "toLocalDate",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Availability"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/b/{slug}/admin/clients": {
       "get": {
         "tags": [
@@ -8649,7 +8746,15 @@
               "string",
               "null"
             ],
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Extension only: later than the current due date and at most 30 days after\nreception. Needs `dueReason`."
+          },
+          "dueReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the due date moves. Recorded in the audit trail: no personal data."
           },
           "identityMethod": {
             "oneOf": [

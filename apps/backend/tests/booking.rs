@@ -140,15 +140,24 @@ async fn insert(
     status: &str,
 ) -> sqlx::Result<Uuid> {
     let minutes = (blocked_until - start).num_minutes() - 30;
+    // Header and items in one statement: the total is checked at commit.
     sqlx::query_scalar(
-        "INSERT INTO appointments (business_id, client_id, professional_id, status, start_at,
+        "WITH a AS (INSERT INTO appointments (business_id, client_id, professional_id, status, start_at,
              end_at, blocked_start_at, blocked_end_at, total_service_minutes, timezone,
              professional_name, cancelled_at, outcome_at)
          SELECT business_id, $2, id, $3, $4, $5, $4, $6, $7, 'America/Costa_Rica',
                 public_display_name,
                 CASE WHEN $3 = 'cancelled' THEN now() END,
                 CASE WHEN $3 IN ('completed', 'no_show') THEN now() END
-         FROM professionals WHERE id = $1 RETURNING id",
+         FROM professionals WHERE id = $1
+         RETURNING id, business_id, total_service_minutes)
+         INSERT INTO appointment_items (business_id, appointment_id, service_id, position,
+             service_name_snapshot, duration_minutes_snapshot, service_version,
+             professional_service_version)
+         SELECT a.business_id, a.id, s.id, 1, s.name, a.total_service_minutes, 1, 1
+         FROM a CROSS JOIN LATERAL
+              (SELECT id, name FROM services WHERE business_id = a.business_id LIMIT 1) s
+         RETURNING appointment_id",
     )
     .bind(professional)
     .bind(client)

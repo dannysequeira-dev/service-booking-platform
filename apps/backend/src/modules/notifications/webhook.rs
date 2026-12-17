@@ -176,13 +176,26 @@ async fn record_status(state: &AppState, status: &Value) -> Result<(), ApiError>
     Ok(())
 }
 
+/// What the person wrote or pressed: typed text, template quick reply or
+/// interactive button/list title.
+fn inbound_text(message: &Value) -> Option<&str> {
+    [
+        "/text/body",
+        "/button/text",
+        "/interactive/button_reply/title",
+        "/interactive/list_reply/title",
+    ]
+    .iter()
+    .find_map(|path| message.pointer(path).and_then(Value::as_str))
+}
+
 /// A STOP from a number withdraws consent for every client stored with it: withdrawing
 /// too much is the safe error. Other inbound text is ignored.
 async fn record_opt_out(state: &AppState, message: &Value) -> Result<(), ApiError> {
     let (Some(id), Some(from), Some(text)) = (
         message["id"].as_str(),
         message["from"].as_str(),
-        message["text"]["body"].as_str(),
+        inbound_text(message),
     ) else {
         return Ok(());
     };
@@ -203,4 +216,28 @@ async fn record_opt_out(state: &AppState, message: &Value) -> Result<(), ApiErro
     }
     tx.commit().await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{inbound_text, OPT_OUT};
+
+    #[test]
+    fn opt_out_is_read_from_text_buttons_and_interactive_titles() {
+        for message in [
+            json!({ "text": { "body": "STOP" } }),
+            json!({ "button": { "text": "Baja", "payload": "x" } }),
+            json!({ "interactive": { "button_reply": { "id": "1", "title": "Detener" } } }),
+            json!({ "interactive": { "list_reply": { "id": "1", "title": "Alto" } } }),
+        ] {
+            let text = inbound_text(&message).map(str::to_lowercase);
+            assert!(
+                text.is_some_and(|t| OPT_OUT.contains(&t.as_str())),
+                "{message}"
+            );
+        }
+        assert_eq!(inbound_text(&json!({ "image": {} })), None);
+    }
 }

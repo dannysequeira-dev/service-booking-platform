@@ -141,20 +141,23 @@ pub fn parse_service_ids(value: &str) -> Result<Vec<Uuid>, ApiError> {
         .map_err(|_| ApiError::field("serviceIds", "invalid"))
 }
 
-/// `None` unless the professional is active, published and offers every service.
+/// `None` unless the professional is active, offers every service and, when
+/// `published_only` (public and customer paths), has a published profile.
 /// Call [`check_services`] first.
 pub async fn offer(
     conn: &mut PgConnection,
     policy: &Policy,
     professional_id: Uuid,
     service_ids: &[Uuid],
+    published_only: bool,
 ) -> Result<Option<Offer>, ApiError> {
     let name: Option<String> = sqlx::query_scalar(
         "SELECT public_display_name FROM professionals
-         WHERE business_id = $1 AND id = $2 AND active AND public_profile_published",
+         WHERE business_id = $1 AND id = $2 AND active AND (public_profile_published OR NOT $3)",
     )
     .bind(policy.id)
     .bind(professional_id)
+    .bind(published_only)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(professional_name) = name else {
@@ -271,7 +274,7 @@ pub async fn professionals(
     .await?;
     let mut eligible = Vec::new();
     for (id, bio, photo, specialties) in rows {
-        let Some(offer) = offer(&mut conn, &policy, id, &ids).await? else {
+        let Some(offer) = offer(&mut conn, &policy, id, &ids, true).await? else {
             continue;
         };
         eligible.push(PublicProfessional {

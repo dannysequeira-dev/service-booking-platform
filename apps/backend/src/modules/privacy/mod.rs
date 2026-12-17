@@ -35,6 +35,8 @@ use crate::{
 
 /// Resolution period of Law 8968 art. 7. Holidays are not known: the owner adjusts.
 const BUSINESS_DAYS: u32 = 5;
+/// No extension may move the due date further than this from reception.
+const MAX_DUE_DAYS: i64 = 30;
 const COLUMNS: &str = "r.id, r.request_type, r.status, r.details, r.received_at, r.due_at, \
     r.resolved_at, r.client_id, c.display_name AS client_name, \
     r.outcome->'identity'->>'method' AS identity_method, r.outcome->>'note' AS note";
@@ -256,7 +258,11 @@ pub enum IdentityMethod {
 pub struct PrivacyReview {
     /// `in_review`, `fulfilled` or `rejected`.
     status: Option<String>,
+    /// Extension only: later than the current due date and at most 30 days after
+    /// reception. Needs `dueReason`.
     due_at: Option<DateTime<Utc>>,
+    /// Why the due date moves. Recorded in the audit trail: no personal data.
+    due_reason: Option<String>,
     identity_method: Option<IdentityMethod>,
     /// Outcome shown to the requester; required to reject.
     note: Option<String>,
@@ -320,7 +326,27 @@ async fn review(
     if note.is_some_and(|n| n.chars().count() > 1000) {
         errors.add("note", "too_long");
     }
+    let due_reason = body
+        .due_reason
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty());
+    if let Some(due) = body.due_at {
+        let limit = request.received_at + chrono::Duration::days(MAX_DUE_DAYS);
+        if due <= request.due_at || due > limit {
+            errors.add("dueAt", "out_of_range");
+        }
+        if due_reason.is_none() {
+            errors.add("dueReason", "required");
+        }
+    }
+    if due_reason.is_some_and(|r| r.chars().count() > 500) {
+        errors.add("dueReason", "too_long");
+    }
     errors.finish()?;
+    let extension = body
+        .due_at
+        .map(|due| json!({ "from": request.due_at, "to": due, "reason": due_reason }));
     let mut outcome = serde_json::Map::new();
     if let Some(method) = body.identity_method {
         let check = json!({ "method": method, "at": Utc::now() });
@@ -351,7 +377,7 @@ async fn review(
         "privacy.reviewed",
         "privacy_request",
         id,
-        json!({ "status": status, "dueChanged": body.due_at.is_some() }),
+        json!({ "status": status, "dueExtension": extension }),
     )
     .await?;
     let request = load(&mut tx, business_id, id).await?;
@@ -476,7 +502,11 @@ async fn export(
 }
 
 /// Statements bound to `$1` business, `$2` client.
-const ERASE_CLIENT: [&str; 8] = [
+const ERASE_CLIENT: [&str; 9] = [
+    // Stored booking responses carry the person's name.
+    "UPDATE idempotency_keys SET result_body = NULL
+     WHERE business_id = $1 AND result_reference IN
+           (SELECT id FROM appointments WHERE business_id = $1 AND client_id = $2)",
     "UPDATE clients SET given_names = NULL, family_names = NULL, email = NULL,
             normalized_email = NULL, whatsapp_phone_e164 = NULL, address_country_code = NULL,
             address_line = NULL, address_province = NULL, address_locality = NULL,

@@ -51,11 +51,14 @@ pub async fn run(config: Arc<Config>) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn purge(pool: &sqlx::PgPool) -> sqlx::Result<()> {
+/// Removes expired security records and personal data kept past its use.
+pub async fn purge(pool: &sqlx::PgPool) -> sqlx::Result<()> {
     for statement in [
         "DELETE FROM rate_limits WHERE expires_at < now()",
         "DELETE FROM identity_tokens WHERE expires_at < now() - interval '1 day'",
         "DELETE FROM sessions WHERE absolute_expires_at < now() - interval '1 day'",
+        // Stored responses name the client.
+        "DELETE FROM idempotency_keys WHERE expires_at < now()",
         "DELETE FROM oidc_transactions WHERE expires_at < now() - interval '1 day'",
         // Destinations are kept only as long as delivery can still be reconciled.
         "UPDATE notification_jobs SET recipient = NULL

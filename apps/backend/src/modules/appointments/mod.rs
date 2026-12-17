@@ -66,6 +66,7 @@ pub use booking::{CancelReason, CancelRequest, CreateRequest, OutcomeRequest, Re
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/b/{slug}/public/availability", get(availability))
+        .route("/b/{slug}/admin/availability", get(admin_availability))
         .route("/b/{slug}/me/appointments", get(my_list).post(my_create))
         .route("/b/{slug}/me/appointments/{id}", get(my_detail))
         .route(
@@ -95,6 +96,7 @@ pub fn routes() -> Router<AppState> {
 #[derive(OpenApi)]
 #[openapi(paths(
     availability,
+    admin_availability,
     my_list,
     my_create,
     my_detail,
@@ -161,21 +163,50 @@ async fn availability(
         60,
     )
     .await?;
+    let mut conn = state.pool.acquire().await?;
+    let business = businesses::by_slug(&mut conn, &slug).await?;
+    quote_and_slots(&state, &mut conn, business.id, query, true).await
+}
+
+/// Preview for staff: also covers active professionals whose profile is not published.
+#[utoipa::path(get, path = "/api/v1/b/{slug}/admin/availability", tag = "appointments",
+    operation_id = "getStaffAvailability",
+    params(("slug" = String, Path), AvailabilityQuery),
+    responses((status = 200, body = Availability), (status = 403, body = ErrorBody),
+              (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+async fn admin_availability(
+    State(state): State<AppState>,
+    staff: Staff,
+    ApiQuery(query): ApiQuery<AvailabilityQuery>,
+) -> Result<Json<Availability>, ApiError> {
+    let scope = staff.scope(WRITE.0, WRITE.1)?;
+    if own_filter(scope).is_some_and(|own| own != query.professional_id) {
+        return Err(ApiError::Forbidden);
+    }
+    let mut conn = state.pool.acquire().await?;
+    quote_and_slots(&state, &mut conn, staff.business.id, query, false).await
+}
+
+async fn quote_and_slots(
+    state: &AppState,
+    conn: &mut sqlx::PgConnection,
+    business_id: Uuid,
+    query: AvailabilityQuery,
+    published_only: bool,
+) -> Result<Json<Availability>, ApiError> {
     let ids = public::parse_service_ids(&query.service_ids)?;
     let range = (query.from_local_date, query.to_local_date);
     let days = (range.1 - range.0).num_days() + 1;
     if !(1..=MAX_RANGE_DAYS).contains(&days) {
         return Err(ApiError::field("toLocalDate", "out_of_range"));
     }
-    let mut conn = state.pool.acquire().await?;
-    let business = businesses::by_slug(&mut conn, &slug).await?;
-    let policy = businesses::policy(&mut conn, business.id).await?;
-    public::check_services(&mut conn, business.id, &ids).await?;
-    let offer = public::offer(&mut conn, &policy, query.professional_id, &ids)
+    let policy = businesses::policy(conn, business_id).await?;
+    public::check_services(conn, business_id, &ids).await?;
+    let offer = public::offer(conn, &policy, query.professional_id, &ids, published_only)
         .await?
         .ok_or(ApiError::NotFound)?;
     let slots = engine::slots(
-        &mut conn,
+        conn,
         &policy,
         offer.professional_id,
         range,
@@ -186,7 +217,7 @@ async fn availability(
     .await?;
     let secret = state.config.session_secret.expose().as_bytes();
     Ok(Json(Availability {
-        quote_fingerprint: offer.fingerprint(secret, business.id)?,
+        quote_fingerprint: offer.fingerprint(secret, business_id)?,
         items: offer.service_items(),
         total_service_minutes: offer.total_minutes,
         buffer_minutes: BUFFER_MINUTES as i32,

@@ -603,11 +603,13 @@ async fn complete_onboarding(
     let subject = session.user_id.to_string();
     rate_limit::check(&state, "onboarding", &subject, 10, HOUR).await?;
     let mut tx = state.pool.begin().await?;
-    let (email, normalized): (String, String) =
-        sqlx::query_as("SELECT email, email_normalized FROM users WHERE id = $1 FOR UPDATE")
-            .bind(session.user_id)
-            .fetch_one(&mut *tx)
-            .await?;
+    let email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1 FOR UPDATE")
+        .bind(session.user_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    // From the address, not the stored key: a shadow account (see `oidc`) must behave
+    // like any other here, while its links can never be consumed.
+    let normalized = normalize_email(&email);
     let mut errors = Errors::default();
     if normalize_email(&body.email) != normalized {
         errors.add("email", "mismatch");

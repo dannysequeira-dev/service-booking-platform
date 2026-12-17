@@ -246,7 +246,22 @@ pub async fn publish(
 ) -> Result<Json<AdminDocument>, ApiError> {
     staff.require(perm::LEGAL_PUBLISH)?;
     let mut tx = state.pool.begin().await?;
+    // Serializes publications, so the version check below cannot be bypassed.
+    businesses::lock_exclusive(&mut tx, staff.business.id).await?;
     let document = draft(&mut tx, staff.business.id, id).await?;
+    let newer: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM legal_documents WHERE business_id = $1 AND kind = $2
+             AND locale = $3 AND status <> 'draft' AND version > $4)",
+    )
+    .bind(staff.business.id)
+    .bind(&document.kind)
+    .bind(&document.locale)
+    .bind(document.version)
+    .fetch_one(&mut *tx)
+    .await?;
+    if newer {
+        return Err(ApiError::InvalidTransition);
+    }
     let mut errors = Errors::default();
     let now = Utc::now();
     if body
@@ -277,7 +292,8 @@ pub async fn publish(
     if effective_at.is_none() {
         sqlx::query(
             "UPDATE legal_documents SET status = 'superseded', updated_at = now()
-             WHERE business_id = $1 AND kind = $2 AND locale = $3 AND status = 'published'",
+             WHERE business_id = $1 AND kind = $2 AND locale = $3 AND status = 'published'
+                 AND effective_at <= now()",
         )
         .bind(staff.business.id)
         .bind(&document.kind)

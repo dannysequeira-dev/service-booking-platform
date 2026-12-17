@@ -40,12 +40,20 @@ async fn membership(app: &App, email: &str) -> uuid::Uuid {
 /// A confirmed appointment tomorrow-ish, inserted directly to stay clock independent.
 async fn book(app: &App, client: uuid::Uuid, professional: uuid::Uuid, day: i32) {
     sqlx::query(
-        "INSERT INTO appointments (business_id, client_id, professional_id, start_at, end_at,
+        "WITH a AS (INSERT INTO appointments (business_id, client_id, professional_id, start_at, end_at,
              blocked_start_at, blocked_end_at, total_service_minutes, timezone, professional_name)
          SELECT c.business_id, c.id, $2, t, t + interval '60 minutes', t,
                 t + interval '90 minutes', 60, 'America/Costa_Rica', 'Profesional'
          FROM clients c, LATERAL (SELECT date_trunc('hour', now()) + make_interval(days => $3) AS t) x
-         WHERE c.id = $1",
+         WHERE c.id = $1
+         RETURNING id, business_id, total_service_minutes)
+         INSERT INTO appointment_items (business_id, appointment_id, service_id, position,
+             service_name_snapshot, duration_minutes_snapshot, service_version,
+             professional_service_version)
+         SELECT a.business_id, a.id, s.id, 1, s.name, a.total_service_minutes, 1, 1
+         FROM a CROSS JOIN LATERAL
+              (SELECT id, name FROM services WHERE business_id = a.business_id LIMIT 1) s
+         RETURNING appointment_id",
     )
     .bind(client)
     .bind(professional)

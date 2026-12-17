@@ -1,7 +1,7 @@
 //! The only writer of appointments. One transaction per operation, in this order:
-//! idempotency claim, business row, professional rows (sorted), appointment row;
-//! then header, items, event and outbox. The database exclusion constraint is the
-//! final collision guard (`23P01` -> `SLOT_UNAVAILABLE`).
+//! idempotency claim, then locks in the order business -> professionals (sorted by
+//! ID) -> client -> appointment; then header, items, event and outbox. The database
+//! exclusion constraint is the final collision guard (`23P01` -> `SLOT_UNAVAILABLE`).
 
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
@@ -179,6 +179,32 @@ async fn lock_professionals(
     Ok(())
 }
 
+/// Share lock on the client, after the professionals and before the appointment:
+/// archiving or anonymizing (row update) cannot interleave with this transaction.
+async fn lock_client(
+    conn: &mut PgConnection,
+    business_id: Uuid,
+    client_id: Uuid,
+) -> sqlx::Result<Option<String>> {
+    sqlx::query_scalar("SELECT status FROM clients WHERE business_id = $1 AND id = $2 FOR SHARE")
+        .bind(business_id)
+        .bind(client_id)
+        .fetch_optional(conn)
+        .await
+}
+
+/// New or moved visits need an active client.
+async fn require_active_client(
+    conn: &mut PgConnection,
+    business_id: Uuid,
+    client_id: Uuid,
+) -> Result<(), ApiError> {
+    match lock_client(conn, business_id, client_id).await?.as_deref() {
+        Some("active") => Ok(()),
+        _ => Err(ApiError::field("clientId", "invalid")),
+    }
+}
+
 /// Locks in order and returns the appointment this actor may change.
 async fn lock_appointment(
     conn: &mut PgConnection,
@@ -195,6 +221,7 @@ async fn lock_appointment(
     let mut professionals = vec![seen.professional_id];
     professionals.extend(target_professional);
     lock_professionals(conn, business_id, &professionals).await?;
+    lock_client(conn, business_id, seen.client_id).await?;
     let locked = current(conn, business_id, id, "FOR UPDATE").await?;
     if locked.version != expected_version || locked.professional_id != seen.professional_id {
         return Err(ApiError::VersionConflict);
@@ -219,13 +246,15 @@ async fn accept_offer(
     conn: &mut PgConnection,
     state: &AppState,
     policy: &Policy,
-    professional_id: Uuid,
-    service_ids: &[Uuid],
+    actor: &Actor,
+    (professional_id, service_ids): (Uuid, &[Uuid]),
     (start_at, quote): (DateTime<Utc>, &str),
     exclude: Option<Uuid>,
 ) -> Result<Offer, ApiError> {
     public::check_services(conn, policy.id, service_ids).await?;
-    let offer = public::offer(conn, policy, professional_id, service_ids)
+    // Staff may also book an active professional whose profile is not published.
+    let published_only = matches!(actor, Actor::Customer { .. });
+    let offer = public::offer(conn, policy, professional_id, service_ids, published_only)
         .await?
         .ok_or_else(|| ApiError::field("professionalId", "ineligible"))?;
     let secret = state.config.session_secret.expose().as_bytes();
@@ -383,15 +412,7 @@ async fn create(
         return Err(ApiError::Forbidden);
     }
     lock_professionals(conn, policy.id, &[request.professional_id]).await?;
-    let status: Option<String> =
-        sqlx::query_scalar("SELECT status FROM clients WHERE business_id = $1 AND id = $2")
-            .bind(policy.id)
-            .bind(client_id)
-            .fetch_optional(&mut *conn)
-            .await?;
-    if status.as_deref() != Some("active") {
-        return Err(ApiError::field("clientId", "invalid"));
-    }
+    require_active_client(conn, policy.id, client_id).await?;
     // Own-scope staff may only book clients already assigned to them.
     if let Actor::Staff {
         only_professional: Some(professional),
@@ -415,8 +436,8 @@ async fn create(
         conn,
         state,
         policy,
-        request.professional_id,
-        &request.service_ids,
+        actor,
+        (request.professional_id, &request.service_ids),
         (request.start_at, &request.quote_fingerprint),
         None,
     )
@@ -472,6 +493,7 @@ async fn reschedule(
         return Err(ApiError::Forbidden);
     }
     check_cutoff(policy, actor, found.start_at)?;
+    require_active_client(conn, policy.id, found.client_id).await?;
     // The bundle and its order never change here.
     let service_ids: Vec<Uuid> = sqlx::query_scalar(
         "SELECT service_id FROM appointment_items WHERE business_id = $1 AND appointment_id = $2
@@ -485,8 +507,8 @@ async fn reschedule(
         conn,
         state,
         policy,
-        target,
-        &service_ids,
+        actor,
+        (target, &service_ids),
         (request.start_at, &request.quote_fingerprint),
         Some(id),
     )

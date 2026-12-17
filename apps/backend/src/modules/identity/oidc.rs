@@ -1,5 +1,9 @@
 //! Sign-in with Google or Microsoft: authorization code with PKCE, one-use state and
 //! nonce bound to the browser. A matching email never links or opens an account.
+//!
+//! When the provider does not assert the address (Microsoft) and it already belongs
+//! to a proven account, the visitor gets a shadow account that can never be
+//! verified, so the outcome looks exactly like a new sign-up and reveals nothing.
 
 use std::time::Duration;
 
@@ -36,6 +40,8 @@ use crate::{
 
 const FLOW_COOKIE: &str = "__Host-auth-flow";
 const FLOW_SECONDS: u64 = 600;
+/// Placeholder key of a shadow account; not an address, so it never matches one.
+const SHADOW_PREFIX: &str = "shadow:";
 /// Tenant of personal Microsoft accounts.
 const CONSUMER_TENANT: &str = "9188040d-6c67-4c5b-b112-36a304b66dad";
 
@@ -441,6 +447,7 @@ async fn exchange(
 /// `Err` is the fixed error code shown to the browser.
 async fn account(
     conn: &mut PgConnection,
+    state: &AppState,
     provider: Provider,
     claims: &Claims,
 ) -> Result<Result<Uuid, &'static str>, ApiError> {
@@ -485,14 +492,51 @@ async fn account(
     )
     .bind(&email)
     .bind(normalize_email(&email))
-    .bind(name)
+    .bind(&name)
     .fetch_optional(&mut *conn)
     .await?;
-    let Some(user_id) = created else {
-        return Ok(Err("oidc_account_exists"));
+    let user_id = match created {
+        Some(user_id) => user_id,
+        None => match reclaim(conn, &normalize_email(&email), &name).await? {
+            Some(user_id) => user_id,
+            None if asserted => return Ok(Err("oidc_account_exists")),
+            None => {
+                super::notify_existing(conn, state, &normalize_email(&email)).await?;
+                sqlx::query_scalar(
+                    "INSERT INTO users (email, email_normalized, display_name)
+                     VALUES ($1, $2 || gen_random_uuid(), $3) RETURNING id",
+                )
+                .bind(&email)
+                .bind(SHADOW_PREFIX)
+                .bind(&name)
+                .fetch_one(&mut *conn)
+                .await?
+            }
+        },
     };
     attach(conn, user_id, provider, claims).await?;
     Ok(Ok(user_id))
+}
+
+/// Takes over a never-verified account without staff ties, as password registration
+/// does, and drops the earlier password and mail links.
+async fn reclaim(
+    conn: &mut PgConnection,
+    normalized: &str,
+    display_name: &str,
+) -> Result<Option<Uuid>, ApiError> {
+    let id = super::reclaim_unverified(conn, normalized, display_name).await?;
+    if let Some(id) = id {
+        sqlx::query("DELETE FROM password_credentials WHERE user_id = $1")
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
+        sqlx::query("DELETE FROM identity_tokens WHERE user_id = $1")
+            .bind(id)
+            .execute(conn)
+            .await?;
+    }
+    Ok(id)
 }
 
 /// False when the identity already belongs to another account.
@@ -515,6 +559,30 @@ async fn attach(
     .fetch_one(conn)
     .await?;
     Ok(owner == user_id)
+}
+
+/// Explicit linking wins over a shadow account holding the same identity.
+async fn release_shadow(
+    conn: &mut PgConnection,
+    provider: Provider,
+    claims: &Claims,
+) -> Result<(), ApiError> {
+    let shadow: Option<Uuid> = sqlx::query_scalar(
+        "DELETE FROM external_identities e USING users u
+         WHERE u.id = e.user_id AND starts_with(u.email_normalized, $4)
+           AND e.provider = $1 AND e.issuer = $2 AND e.subject = $3
+         RETURNING u.id",
+    )
+    .bind(provider.name())
+    .bind(&claims.iss)
+    .bind(&claims.sub)
+    .bind(SHADOW_PREFIX)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(user_id) = shadow {
+        sessions::revoke_user(conn, user_id).await?;
+    }
+    Ok(())
 }
 
 /// Always redirects to a fixed application page; failures carry only a fixed code.
@@ -563,6 +631,9 @@ pub async fn callback(
     if let Some(user_id) = transaction.linking_user_id {
         // The same account must still be signed in when the provider answers.
         let same = session.is_some_and(|s| s.user_id == user_id && s.email_verified);
+        if same {
+            release_shadow(&mut tx, provider, &claims).await?;
+        }
         if !same || !attach(&mut tx, user_id, provider, &claims).await? {
             let location = format!("{base}cuenta/perfil?error=oidc_failed");
             return redirect(&location, vec![cleared]);
@@ -571,7 +642,7 @@ pub async fn callback(
         let location = format!("{base}cuenta/perfil?linked={}", provider.name());
         return redirect(&location, vec![cleared]);
     }
-    let user_id = match account(&mut tx, provider, &claims).await? {
+    let user_id = match account(&mut tx, &state, provider, &claims).await? {
         Ok(user_id) => user_id,
         Err(code) => return failed(code),
     };
