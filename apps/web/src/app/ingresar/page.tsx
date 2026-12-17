@@ -6,5 +6,6 @@ import { first, type SearchParams } from "@/lib/params";
 export const metadata: Metadata = { title: t.auth.login };
 
 export default async function Page({ searchParams }: { searchParams: SearchParams }) {
-  return <LoginForm next={first((await searchParams).next)} />;
+  const params = await searchParams;
+  return <LoginForm next={first(params.next)} error={first(params.error)} />;
 }

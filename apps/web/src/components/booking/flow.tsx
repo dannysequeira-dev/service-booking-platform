@@ -150,7 +150,7 @@ export function BookingFlow({ appointment }: { appointment?: Appointment }) {
           <p className="app-caption">{t.booking.reference}: {result.id}</p>
           {result.notifications?.map((n) => (
             <p key={n.channel} className="app-caption">
-              {t.appointments.channel[n.channel] ?? n.channel}: {t.appointments.notificationStatus[n.status] ?? n.status}
+              {t.appointments.channel[n.channel] ?? n.channel}{n.channel === "whatsapp" && business.data?.whatsapp === "simulated" ? ` (${t.legal.simulated})` : ""}: {t.appointments.notificationStatus[n.status] ?? n.status}
             </p>
           ))}
         </Card>

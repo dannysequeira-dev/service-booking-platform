@@ -50,8 +50,14 @@ export function VerifyEmail() {
           {state.error && <Alert tone="danger">{state.error}</Alert>}
           <form onSubmit={verify} noValidate>
             <Stack space="4">
-              <Field name="password" type="password" label={t.fields.password} autoComplete="current-password"
-                hint={session.data ? t.auth.verifyPasswordSignedIn : t.auth.verifyPassword} error={state.field} required={!session.data} />
+              {/* Accounts created through a provider have no password: the session proves them. */}
+              {session.data && !session.data.hasPassword ? null : (
+                <Field name="password" type="password" label={t.fields.password} autoComplete="current-password"
+                  hint={session.data ? t.auth.verifyPasswordSignedIn : t.auth.verifyPassword} error={state.field} required={!session.data} />
+              )}
+              {session.status === "ready" && !session.data && (
+                <p className="app-caption">{t.auth.verifyProviderOnly} <Link href="/ingresar">{t.auth.login}</Link></p>
+              )}
               <Button type="submit" loading={state.pending}>{t.auth.verifyAction}</Button>
             </Stack>
           </form>

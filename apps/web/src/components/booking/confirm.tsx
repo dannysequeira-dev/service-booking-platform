@@ -8,11 +8,11 @@ import { api, errorMessage } from "@/lib/api";
 import type { Business, Me, Profile } from "@/lib/types";
 import { useResource } from "@/lib/use-resource";
 import { useApp } from "../app-context";
-import { fetchLegalDocument, LegalConsents, legalChoices, useLegalDocuments } from "../legal-consents";
+import { fetchLegalDocument, LegalConsents, legalChoices, useLegalDocuments, useWhatsappMode } from "../legal-consents";
 import { Alert } from "../ui";
 
 /** Re-acceptance of new mandatory versions before booking. */
-function AcceptLegal({ onAccepted }: { onAccepted: () => void }) {
+export function AcceptLegal({ onAccepted }: { onAccepted: () => void }) {
   const { slug } = useApp();
   const documents = useLegalDocuments();
   const [state, setState] = useState<{ pending?: boolean; error?: string }>({});
@@ -30,7 +30,7 @@ function AcceptLegal({ onAccepted }: { onAccepted: () => void }) {
   return (
     <form onSubmit={submit}>
       <Stack space="3">
-        <LegalConsents documents={documents} />
+        <LegalConsents documents={documents} offerWhatsapp={false} />
         {state.error && <Alert tone="danger">{state.error}</Alert>}
         <Button type="submit" variant="outline" loading={state.pending}>{t.booking.acceptLegal}</Button>
       </Stack>
@@ -42,12 +42,13 @@ function WhatsappOptIn({ onChange }: { onChange: (noticeId: string | null) => vo
   const { slug } = useApp();
   const data = useResource(`wa-notice:${slug}`, () => fetchLegalDocument(slug, "whatsapp_notice"));
   const notice = data.data;
-  if (!notice) return null;
+  const mode = useWhatsappMode();
+  if (!notice || !mode || mode === "disabled") return null;
   return (
     <div>
       <label className="app-check">
         <input type="checkbox" onChange={(e) => onChange(e.target.checked ? notice.id : null)} />
-        <span>{t.legal.whatsappOptIn}</span>
+        <span>{mode === "simulated" ? t.legal.whatsappOptInSimulated : t.legal.whatsappOptIn}</span>
       </label>
       <details>
         <summary>{t.legal.whatsappNotice}</summary>

@@ -8,12 +8,14 @@ import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import type { NotificationJob } from "@/lib/types";
 import { useAction } from "@/lib/use-action";
+import { useWhatsappMode } from "../legal-consents";
 import { ActionResult, PagedList, SelectField } from "./common";
 import { AdminPage, useAdmin } from "./shell";
 
 function Notifications() {
   const { base, can, business } = useAdmin();
   const action = useAction();
+  const simulated = useWhatsappMode() === "simulated";
   const [status, setStatus] = useState("");
   const [revision, setRevision] = useState(0);
 
@@ -32,7 +34,7 @@ function Notifications() {
             {items.map((job) => (
               <Card as="li" key={job.id} padding="sm">
                 <div className="app-row app-row-between">
-                  <strong>{a.notifications.events[job.eventType] ?? job.eventType} · {t.appointments.channel[job.channel] ?? job.channel}</strong>
+                  <strong>{a.notifications.events[job.eventType] ?? job.eventType} · {t.appointments.channel[job.channel] ?? job.channel}{simulated && job.channel === "whatsapp" ? ` (${t.legal.simulated})` : ""}</strong>
                   <Badge variant="outline">{a.notifications.status[job.status] ?? job.status}</Badge>
                 </div>
                 <p className="app-caption">

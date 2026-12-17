@@ -6,7 +6,7 @@ import { type FormEvent, type InputHTMLAttributes, useState } from "react";
 import { a } from "@/i18n/admin-es-CR";
 import { t } from "@/i18n/es-CR";
 import { api, errorCode } from "@/lib/api";
-import type { Settings, SettingsRequest } from "@/lib/types";
+import type { Business, Settings, SettingsRequest } from "@/lib/types";
 import { useAction } from "@/lib/use-action";
 import { useResource } from "@/lib/use-resource";
 import { Loading, LoadError } from "../ui";
@@ -20,6 +20,8 @@ function SettingsForm({ settings, onReload }: { settings: Settings; onReload: ()
   const { base, can } = useAdmin();
   const action = useAction();
   const editable = can("settings.write");
+  // Keyed by version so it is read again after each save.
+  const mode = useResource(`whatsapp-mode:${settings.slug}:${settings.version}`, () => api.get<Business>(`/b/${settings.slug}/public/business`)).data?.whatsapp;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -29,6 +31,7 @@ function SettingsForm({ settings, onReload }: { settings: Settings; onReload: ()
       ...Object.fromEntries(TEXT.map((k) => [k, String(form.get(k) ?? "").trim()])),
       ...Object.fromEntries(NUMBERS.map((k) => [k, Number(form.get(k))])),
       reminderEnabled: form.get("reminderEnabled") === "on",
+      whatsappEnabled: form.get("whatsappEnabled") === "on",
     };
     let code = "";
     const ok = await action.run(async () => {
@@ -76,6 +79,9 @@ function SettingsForm({ settings, onReload }: { settings: Settings; onReload: ()
           <Heading as="h2" size="xl">{a.settings.reminders}</Heading>
           <Check name="reminderEnabled" label={a.settings.reminderEnabled} defaultChecked={settings.reminderEnabled} disabled={!editable} />
           {number("reminderOffsetMinutes", a.settings.reminderOffset, 1, 43200)}
+          <Heading as="h2" size="xl">{a.settings.whatsapp}</Heading>
+          <Check name="whatsappEnabled" label={a.settings.whatsappEnabled} defaultChecked={settings.whatsappEnabled} disabled={!editable} />
+          {mode && <p className="app-caption">{mode === "simulated" ? a.settings.whatsappSimulated : mode === "live" ? a.settings.whatsappLive : a.settings.whatsappInactive}</p>}
           {editable && <div><Button type="submit" loading={action.pending}>{t.common.save}</Button></div>}
         </Stack>
       </form>

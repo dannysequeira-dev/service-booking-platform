@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { t } from "@/i18n/es-CR";
 import { api } from "@/lib/api";
-import type { LegalChoices, LegalDocument, LegalKind, WhatsappChoice } from "@/lib/types";
+import type { Business, LegalChoices, LegalDocument, LegalKind, WhatsappChoice } from "@/lib/types";
 import { useResource } from "@/lib/use-resource";
 import { useApp } from "./app-context";
 import { Alert, Loading, LoadError } from "./ui";
@@ -22,8 +22,15 @@ export function useLegalDocuments() {
   });
 }
 
+/** `disabled`, `simulated` or `live`; undefined while unknown. */
+export function useWhatsappMode(): string | undefined {
+  const { slug } = useApp();
+  return useResource(`whatsapp-mode:${slug}`, () => api.get<Business>(`/b/${slug}/public/business`)).data?.whatsapp;
+}
+
 /** Mandatory acceptance and optional, unchecked WhatsApp consent are separate controls. */
-export function LegalConsents({ documents }: { documents: ReturnType<typeof useLegalDocuments> }) {
+export function LegalConsents({ documents, offerWhatsapp = true }: { documents: ReturnType<typeof useLegalDocuments>; offerWhatsapp?: boolean }) {
+  const mode = useWhatsappMode();
   if (documents.status === "loading") return <Loading />;
   if (documents.status === "error") return <LoadError error={documents.error} onRetry={documents.reload} />;
   const { terms, privacy, whatsapp } = documents.data;
@@ -42,11 +49,11 @@ export function LegalConsents({ documents }: { documents: ReturnType<typeof useL
         <input type="checkbox" id="processingConsent" name="processingConsent" required />
         <span>{t.legal.processingConsent}</span>
       </label>
-      {whatsapp && (
+      {offerWhatsapp && whatsapp && mode && mode !== "disabled" && (
         <>
           <label className="app-check">
             <input type="checkbox" name="whatsappConsent" value={whatsapp.id} />
-            <span>{t.legal.whatsappOptIn}</span>
+            <span>{mode === "simulated" ? t.legal.whatsappOptInSimulated : t.legal.whatsappOptIn}</span>
           </label>
           <details>
             <summary>{t.legal.whatsappNotice}</summary>

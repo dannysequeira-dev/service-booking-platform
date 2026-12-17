@@ -8,10 +8,18 @@ import type { AuthConfig, Me } from "@/lib/types";
 import { useResource } from "@/lib/use-resource";
 import { safeNext } from "@/lib/validation";
 import { Field, useForm } from "../form";
-import { PageTitle } from "../ui";
+import { Alert, PageTitle } from "../ui";
+
+/** The callback only returns to fixed pages; pick the closest one to `next`. */
+export function returnTo(next?: string): "booking" | "profile" | "admin" | "appointments" {
+  if (next?.startsWith("/reservar")) return "booking";
+  if (next?.startsWith("/cuenta/perfil")) return "profile";
+  if (next?.startsWith("/admin")) return "admin";
+  return "appointments";
+}
 
 /** Buttons only for providers the server reports as enabled. */
-export function ProviderButtons() {
+export function ProviderButtons({ next }: { next?: string }) {
   const config = useResource("auth-config", () => api.get<AuthConfig>("/auth/config"));
   const providers = config.data?.providers;
   if (!providers?.google && !providers?.microsoft) return null;
@@ -20,7 +28,7 @@ export function ProviderButtons() {
       {(["google", "microsoft"] as const).map((name) =>
         providers[name] ? (
           <Button key={name} asChild variant="outline">
-            <a href={`/api/v1/auth/oidc/${name}/start`}>{t.auth[name]}</a>
+            <a href={`/api/v1/auth/oidc/${name}/start?returnTo=${returnTo(next)}`}>{t.auth[name]}</a>
           </Button>
         ) : null,
       )}
@@ -28,7 +36,7 @@ export function ProviderButtons() {
   );
 }
 
-export function LoginForm({ next }: { next?: string }) {
+export function LoginForm({ next, error }: { next?: string; error?: string }) {
   const form = useForm(["email", "password"], async (values) => {
     await api.post("/auth/login", { body: { email: values.email!.trim(), password: values.password } });
     // The CSRF token is bound to the old cookie; a full navigation also reloads the session.
@@ -41,6 +49,7 @@ export function LoginForm({ next }: { next?: string }) {
   return (
     <Stack space="6" className="app-narrow">
       <PageTitle>{t.auth.login}</PageTitle>
+      {error && <Alert tone="danger">{t.auth.oidcErrors[error] ?? t.auth.oidcErrors.oidc_failed}</Alert>}
       <form onSubmit={form.onSubmit} noValidate>
         <Stack space="4">
           {form.summary}
@@ -49,7 +58,7 @@ export function LoginForm({ next }: { next?: string }) {
           <Button type="submit" fullWidth loading={form.pending}>{t.auth.login}</Button>
         </Stack>
       </form>
-      <ProviderButtons />
+      <ProviderButtons next={next} />
       <div className="app-row app-row-between">
         <Link href="/forgot-password">{t.auth.forgot}</Link>
         <Link href={`/registro${next ? `?next=${encodeURIComponent(safeNext(next))}` : ""}`}>{t.auth.noAccount}</Link>

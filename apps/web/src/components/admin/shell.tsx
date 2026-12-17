@@ -45,7 +45,7 @@ function Frame({ me, membership, children }: { me: Me; membership: Membership; c
         <Sidebar collapsible="none" mobileTitle={a.navLabel} closeLabel={a.closeNav}>
           <SidebarContent aria-label={a.navLabel}>
             {items.map((item) => (
-              <SidebarItem key={item.href} asChild active={pathname === item.href || pathname.startsWith(`${item.href}/`)}>
+              <SidebarItem key={item.href} asChild active={pathname === item.href || (item.href !== "/admin" && pathname.startsWith(`${item.href}/`))}>
                 <Link href={item.href}>{a.nav[item.key]}</Link>
               </SidebarItem>
             ))}

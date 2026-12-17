@@ -1,7 +1,4 @@
-/**
- * DTOs come from contracts/openapi.json through the generated client. Privacy requests are
- * hand-written from contracts/api.md: the spec has no such endpoints yet.
- */
+/** DTOs come from contracts/openapi.json through the generated client. */
 import type { components } from "@booking/api-client";
 
 type Schemas = components["schemas"];
@@ -58,8 +55,13 @@ export interface Page<T> {
   nextCursor?: string | null;
 }
 
-export interface PrivacyRequest {
-  id: string;
-  type: string;
-  status: string;
-}
+export type PrivacyRequest = Schemas["PrivacyRequest"];
+export type NewPrivacyRequest = Schemas["NewPrivacyRequest"];
+export type PrivacyReview = Schemas["PrivacyReview"];
+export type AdminDocument = Schemas["AdminDocument"];
+export type DocumentDraft = Schemas["DocumentDraft"];
+export type AuditEvent = Schemas["AuditEvent"];
+export type Dashboard = Schemas["Dashboard"];
+export type LinkRequest = Schemas["LinkRequest"];
+export type LinkResponse = Schemas["LinkResponse"];
+export type WhatsappVerificationRequest = Schemas["WhatsappVerificationRequest"];

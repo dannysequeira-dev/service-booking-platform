@@ -4,7 +4,7 @@ import { ADMIN_NAV, fromMinor, gridRange, hasAny, minutesOfDay, startOfDay, toMi
 describe("admin helpers", () => {
   it("hides navigation without permission and shows everything to the owner", () => {
     const visible = (permissions: string[], owner = false) => ADMIN_NAV.filter((i) => hasAny({ permissions, owner }, ...i.any)).map((i) => i.key);
-    expect(visible(["appointments.read.own", "schedule.read.own"])).toEqual(["agenda", "schedules"]);
+    expect(visible(["appointments.read.own", "schedule.read.own"])).toEqual(["dashboard", "agenda", "schedules"]);
     expect(visible([])).toEqual([]);
     expect(visible([], true)).toHaveLength(ADMIN_NAV.length);
   });

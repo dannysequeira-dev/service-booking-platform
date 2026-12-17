@@ -9,11 +9,11 @@ import { t } from "@/i18n/es-CR";
 import { api } from "@/lib/api";
 import type { ClientDetail, ClientInput, ClientNote, StaffWhatsappRequest } from "@/lib/clients";
 import { formatDateTime } from "@/lib/format";
-import type { Appointment } from "@/lib/types";
+import type { Appointment, WhatsappVerificationRequest } from "@/lib/types";
 import { useAction } from "@/lib/use-action";
 import { useResource } from "@/lib/use-resource";
 import { useApp } from "../app-context";
-import { fetchLegalDocument } from "../legal-consents";
+import { fetchLegalDocument, useWhatsappMode } from "../legal-consents";
 import { Alert, Loading, LoadError } from "../ui";
 import { ClientForm } from "./client-form";
 import { ActionResult, Check, ConfirmButton, PagedList, SelectField, TextArea } from "./common";
@@ -23,6 +23,10 @@ function Whatsapp({ client, onSaved }: { client: ClientDetail; onSaved: () => vo
   const { slug } = useApp();
   const { base } = useAdmin();
   const action = useAction();
+  const mode = useWhatsappMode();
+  const off = !mode || mode === "disabled";
+  const [checked, setChecked] = useState(false);
+  const [proof, setProof] = useState<NonNullable<WhatsappVerificationRequest["method"]>>("in_person");
   const notice = useResource(`wa-notice:${slug}`, () => fetchLegalDocument(slug, "whatsapp_notice"));
   const [confirmed, setConfirmed] = useState(false);
   const [method, setMethod] = useState<NonNullable<StaffWhatsappRequest["evidenceMethod"]>>("in_person");
@@ -35,16 +39,26 @@ function Whatsapp({ client, onSaved }: { client: ClientDetail; onSaved: () => vo
     }
   }
 
+  async function verify(verified: boolean) {
+    const body: WhatsappVerificationRequest = { verified, phone: client.whatsappPhone, ...(verified ? { method: proof } : {}) };
+    if (await action.run(() => api.put(`${path}/verification`, { body }), a.saved)) {
+      setChecked(false);
+      onSaved();
+    }
+  }
+
+  // With the channel off only withdrawal remains.
+  if (off && !client.whatsappConsent) return null;
   return (
     <Card>
       <Stack space="3">
-        <Heading as="h2" size="xl">{a.clients.whatsapp}</Heading>
+        <Heading as="h2" size="xl">{a.clients.whatsapp}{mode === "simulated" ? ` (${t.legal.simulated})` : ""}</Heading>
         <p>
           {client.whatsappConsent ? a.clients.whatsappOn : a.clients.whatsappOff}. {a.clients.verification[client.whatsappVerification] ?? client.whatsappVerification}
         </p>
         {client.whatsappConsent ? (
           <div><Button variant="outline" loading={action.pending} onClick={() => send({ granted: false })}>{a.clients.revokeConsent}</Button></div>
-        ) : client.status === "active" && client.whatsappPhone ? (
+        ) : !off && client.status === "active" && client.whatsappPhone ? (
           <>
             {notice.status === "loading" && <Loading />}
             {notice.status === "error" && <LoadError error={notice.error} onRetry={notice.reload} />}
@@ -68,6 +82,21 @@ function Whatsapp({ client, onSaved }: { client: ClientDetail; onSaved: () => vo
             )}
           </>
         ) : null}
+        {!off && client.status === "active" && client.whatsappPhone && (
+          <>
+            <Heading as="h3" size="lg">{a.clients.verifyTitle}</Heading>
+            {client.whatsappVerification === "verified" ? (
+              <div><Button variant="outline" loading={action.pending} onClick={() => verify(false)}>{a.clients.unverify}</Button></div>
+            ) : (
+              <>
+                <Check label={a.clients.verifyConfirm(client.whatsappPhone)} checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+                <SelectField id="verify-method" label={a.clients.verifyMethod} value={proof} onChange={(e) => setProof(e.target.value as typeof proof)}
+                  options={Object.entries(a.clients.evidenceMethods).map(([value, label]) => ({ value, label }))} />
+                <div><Button disabled={!checked} loading={action.pending} onClick={() => verify(true)}>{a.clients.verify}</Button></div>
+              </>
+            )}
+          </>
+        )}
         <ActionResult state={action} />
       </Stack>
     </Card>

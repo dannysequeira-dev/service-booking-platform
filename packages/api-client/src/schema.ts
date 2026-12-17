@@ -118,6 +118,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/oidc/{provider}/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Always redirects to a fixed application page; failures carry only a fixed code. */
+        get: operations["completeOidcLogin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/oidc/{provider}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Linking is an explicit act of a signed-in, verified account that proves itself again. */
+        post: operations["linkOidcProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/oidc/{provider}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Full-page navigation to the provider. */
+        get: operations["startOidcLogin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -398,6 +449,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/b/{slug}/admin/clients/{id}/preferences/whatsapp/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Staff-assisted proof that the client controls the number. Consent is separate. */
+        put: operations["setClientWhatsappVerification"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/b/{slug}/admin/closures": {
         parameters: {
             query?: never;
@@ -472,6 +540,55 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/b/{slug}/admin/legal/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAdminLegalDocuments"];
+        put?: never;
+        post: operations["createLegalDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/b/{slug}/admin/legal/documents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateLegalDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/b/{slug}/admin/legal/documents/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Irreversible. New terms or privacy text blocks new bookings until accepted. */
+        post: operations["publishLegalDocument"];
         delete?: never;
         options?: never;
         head?: never;
@@ -568,6 +685,76 @@ export interface paths {
             cookie?: never;
         };
         get: operations["permissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/b/{slug}/admin/privacy-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Earliest due first. */
+        get: operations["listPrivacyRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/b/{slug}/admin/privacy-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["reviewPrivacyRequest"];
+        trace?: never;
+    };
+    "/api/v1/b/{slug}/admin/privacy-requests/{id}/anonymize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Removes identity and contact data; appointment history stays, without a person.
+         *     The account is closed only when nothing else (another business, a team) uses it.
+         */
+        post: operations["anonymizePrivacySubject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/b/{slug}/admin/privacy-requests/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Machine-readable copy of the subject's data in this business only. */
+        get: operations["exportPrivacySubject"];
         put?: never;
         post?: never;
         delete?: never;
@@ -962,6 +1149,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/b/{slug}/me/privacy-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Own requests, newest first. */
+        get: operations["listMyPrivacyRequests"];
+        put?: never;
+        /** Available whatever legal version is pending. */
+        post: operations["createPrivacyRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/b/{slug}/me/profile": {
         parameters: {
             query?: never;
@@ -1058,6 +1263,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/webhooks/whatsapp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["verifyWhatsappWebhook"];
+        put?: never;
+        post: operations["receiveWhatsappWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1079,6 +1300,24 @@ export interface components {
         /** @description Staff view: adds who the appointment is for, without address or contact data. */
         AdminAppointment: components["schemas"]["Appointment"] & {
             client: components["schemas"]["Person"];
+        };
+        AdminDocument: {
+            content: string;
+            contentHash: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            effectiveAt?: string | null;
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            locale: string;
+            /** Format: date-time */
+            publishedAt?: string | null;
+            /** @description `draft`, `published` or `superseded`. */
+            status: string;
+            /** Format: int32 */
+            version: number;
         };
         Appointment: {
             /** Format: date-time */
@@ -1299,6 +1538,16 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        DocumentContent: {
+            content: string;
+        };
+        DocumentDraft: {
+            /** @description Markdown. */
+            content: string;
+            /** @description `terms`, `privacy`, `cookies` or `whatsapp_notice`. */
+            kind: string;
+            locale: string;
+        };
         EmailRequest: {
             email: string;
         };
@@ -1333,6 +1582,8 @@ export interface components {
             /** @description camelCase request field name. */
             field: string;
         };
+        /** @enum {string} */
+        IdentityMethod: "verified_account" | "in_person" | "phone_call" | "written_form";
         /** @description Local wall-clock `HH:MM`, half-open; `24:00` is the end of the day. */
         Interval: {
             from: string;
@@ -1362,6 +1613,14 @@ export interface components {
             /** Format: uuid */
             termsDocumentId: string;
         };
+        LinkRequest: {
+            /** @description Current password. Accounts without one must have signed in recently. */
+            password?: string | null;
+        };
+        LinkResponse: {
+            /** @description Navigate the browser here. */
+            authorizationUrl: string;
+        };
         LoginRequest: {
             email: string;
             password: string;
@@ -1377,8 +1636,12 @@ export interface components {
             displayName: string;
             email: string;
             emailVerified: boolean;
+            /** @description Without a password, provider sign-in is the only way in. */
+            hasPassword: boolean;
             /** Format: uuid */
             id: string;
+            /** @description `google` and/or `microsoft`. */
+            linkedProviders: string[];
             memberships: components["schemas"]["MembershipInfo"][];
             /** @description True when a customer still has to verify or complete a profile. */
             onboardingRequired: boolean;
@@ -1402,6 +1665,10 @@ export interface components {
             membershipId: string;
             owner: boolean;
             permissions: string[];
+        };
+        NewPrivacyRequest: {
+            details?: string | null;
+            type: string;
         };
         NoteRequest: {
             /** @description Plain text, up to 4000 characters. */
@@ -1468,6 +1735,27 @@ export interface components {
             items: (components["schemas"]["Appointment"] & {
                 client: components["schemas"]["Person"];
             })[];
+            nextCursor?: string | null;
+        };
+        Page_AdminDocument: {
+            items: {
+                content: string;
+                contentHash: string;
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                effectiveAt?: string | null;
+                /** Format: uuid */
+                id: string;
+                kind: string;
+                locale: string;
+                /** Format: date-time */
+                publishedAt?: string | null;
+                /** @description `draft`, `published` or `superseded`. */
+                status: string;
+                /** Format: int32 */
+                version: number;
+            }[];
             nextCursor?: string | null;
         };
         Page_Appointment: {
@@ -1617,6 +1905,30 @@ export interface components {
             }[];
             nextCursor?: string | null;
         };
+        Page_PrivacyRequest: {
+            items: {
+                /** Format: uuid */
+                clientId?: string | null;
+                clientName?: string | null;
+                details?: string | null;
+                /** Format: date-time */
+                dueAt: string;
+                /** Format: uuid */
+                id: string;
+                /** @description Set once the owner recorded the identity check. */
+                identityMethod?: string | null;
+                note?: string | null;
+                /** Format: date-time */
+                receivedAt: string;
+                /** Format: date-time */
+                resolvedAt?: string | null;
+                /** @description `received`, `in_review`, `fulfilled` or `rejected`. */
+                status: string;
+                /** @description `access`, `correction`, `deletion` or `withdrawal`. */
+                type: string;
+            }[];
+            nextCursor?: string | null;
+        };
         Page_Professional: {
             items: {
                 active: boolean;
@@ -1687,6 +1999,36 @@ export interface components {
             file: string;
             /** @description Must be `true`: the professional authorized publishing this photo. */
             photoConsent: boolean;
+        };
+        PrivacyRequest: {
+            /** Format: uuid */
+            clientId?: string | null;
+            clientName?: string | null;
+            details?: string | null;
+            /** Format: date-time */
+            dueAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Set once the owner recorded the identity check. */
+            identityMethod?: string | null;
+            note?: string | null;
+            /** Format: date-time */
+            receivedAt: string;
+            /** Format: date-time */
+            resolvedAt?: string | null;
+            /** @description `received`, `in_review`, `fulfilled` or `rejected`. */
+            status: string;
+            /** @description `access`, `correction`, `deletion` or `withdrawal`. */
+            type: string;
+        };
+        PrivacyReview: {
+            /** Format: date-time */
+            dueAt?: string | null;
+            identityMethod?: null | components["schemas"]["IdentityMethod"];
+            /** @description Outcome shown to the requester; required to reject. */
+            note?: string | null;
+            /** @description `in_review`, `fulfilled` or `rejected`. */
+            status?: string | null;
         };
         Professional: {
             active: boolean;
@@ -1761,6 +2103,8 @@ export interface components {
             name: string;
             policy: components["schemas"]["PublicPolicy"];
             timezone: string;
+            /** @description `disabled` (hide the option), `simulated` (label it as a test) or `live`. */
+            whatsapp: string;
         };
         PublicPolicy: {
             /** Format: int32 */
@@ -1793,6 +2137,13 @@ export interface components {
             name: string;
             /** Format: int64 */
             priceMinor?: number | null;
+        };
+        PublishRequest: {
+            /**
+             * Format: date-time
+             * @description Now when absent.
+             */
+            effectiveAt?: string | null;
         };
         RegisterRequest: {
             address: components["schemas"]["Address"];
@@ -1912,6 +2263,8 @@ export interface components {
             timezone: string;
             /** Format: int32 */
             version: number;
+            /** @description Business switch; nothing is sent unless the deployment also has a provider. */
+            whatsappEnabled: boolean;
         };
         /** @description Absent fields are unchanged; an empty string clears an optional text. */
         SettingsRequest: {
@@ -1937,6 +2290,7 @@ export interface components {
              * @description The version last read.
              */
             version: number;
+            whatsappEnabled?: boolean | null;
         };
         Slot: {
             /** Format: date-time */
@@ -2002,6 +2356,13 @@ export interface components {
             granted: boolean;
             /** Format: uuid */
             noticeDocumentId?: string | null;
+        };
+        WhatsappVerificationRequest: {
+            method?: null | components["schemas"]["EvidenceMethod"];
+            /** @description The number whose ownership was confirmed; must equal the stored one. */
+            phone?: string | null;
+            /** @description False withdraws a verification. */
+            verified: boolean;
         };
     };
     responses: never;
@@ -2235,6 +2596,139 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    completeOidcLogin: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+            };
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    linkOidcProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    startOidcLogin: {
+        parameters: {
+            query?: {
+                /** @description `booking`, `profile`, `admin` or `appointments` (default). */
+                returnTo?: string;
+            };
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3116,6 +3610,62 @@ export interface operations {
             };
         };
     };
+    setClientWhatsappVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhatsappVerificationRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listClosures: {
         parameters: {
             query?: {
@@ -3377,6 +3927,180 @@ export interface operations {
             };
         };
     };
+    listAdminLegalDocuments: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description Opaque `nextCursor` from the previous page. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AdminDocument"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    createLegalDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentDraft"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDocument"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateLegalDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentContent"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDocument"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    publishLegalDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDocument"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listMembers: {
         parameters: {
             query?: {
@@ -3595,6 +4319,168 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPrivacyRequests: {
+        parameters: {
+            query?: {
+                status?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_PrivacyRequest"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reviewPrivacyRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivacyReview"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyRequest"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    anonymizePrivacySubject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyRequest"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    exportPrivacySubject: {
+        parameters: {
+            query?: {
+                /** @description Staff notes are left out unless the owner reviewed them for third-party data. */
+                includeNotes?: boolean;
+            };
+            header?: never;
+            path: {
+                slug: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4936,6 +5822,72 @@ export interface operations {
             };
         };
     };
+    listMyPrivacyRequests: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description Opaque `nextCursor` from the previous page. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_PrivacyRequest"];
+                };
+            };
+        };
+    };
+    createPrivacyRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPrivacyRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyRequest"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     read: {
         parameters: {
             query?: never;
@@ -5177,6 +6129,90 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    verifyWhatsappWebhook: {
+        parameters: {
+            query: {
+                "hub.mode": string;
+                "hub.verify_token": string;
+                "hub.challenge": string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    receiveWhatsappWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

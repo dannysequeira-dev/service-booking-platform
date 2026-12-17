@@ -11,6 +11,7 @@ import { useResource } from "@/lib/use-resource";
 import { useApp } from "../app-context";
 import { RequireSession } from "../require-session";
 import { Alert, Loading, LoadError, PageTitle } from "../ui";
+import { ReacceptNotice } from "./reaccept";
 
 export function StatusBadge({ status }: { status: string }) {
   return <Badge variant="outline">{t.appointments.status[status] ?? status}</Badge>;
@@ -85,6 +86,7 @@ export function AppointmentsPage() {
                 </Button>
               ))}
             </div>
+            <ReacceptNotice />
             <List key={period} period={period} />
           </>
         )}

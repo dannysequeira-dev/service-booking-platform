@@ -8,6 +8,7 @@ export function hasAny(membership: Pick<Membership, "permissions" | "owner">, ..
 }
 
 export const ADMIN_NAV = [
+  { href: "/admin", key: "dashboard", any: ["appointments.read.all", "appointments.read.own", "clients.read.all", "notifications.read"] },
   { href: "/admin/agenda", key: "agenda", any: ["appointments.read.all", "appointments.read.own"] },
   { href: "/admin/clientes", key: "clients", any: ["clients.read.all", "clients.read.assigned"] },
   { href: "/admin/servicios", key: "services", any: ["catalog.read"] },
@@ -17,6 +18,9 @@ export const ADMIN_NAV = [
   { href: "/admin/roles", key: "roles", any: ["roles.manage"] },
   { href: "/admin/notificaciones", key: "notifications", any: ["notifications.read"] },
   { href: "/admin/configuracion", key: "settings", any: ["settings.read"] },
+  { href: "/admin/legal", key: "legal", any: ["legal.publish"] },
+  { href: "/admin/privacidad", key: "privacy", any: ["privacy.manage"] },
+  { href: "/admin/auditoria", key: "audit", any: ["audit.read"] },
 ] as const;
 
 /** Follows cursors for short reference lists (dropdowns, a week of agenda). Bounded at 1000 rows. */

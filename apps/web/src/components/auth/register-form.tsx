@@ -62,7 +62,7 @@ export function RegisterForm({ next }: { next?: string }) {
           <Button type="submit" fullWidth loading={form.pending} disabled={!canSubmit}>{t.auth.register}</Button>
         </Stack>
       </form>
-      <ProviderButtons />
+      <ProviderButtons next={next} />
       <Link href={login}>{t.auth.haveAccount}</Link>
     </Stack>
   );
