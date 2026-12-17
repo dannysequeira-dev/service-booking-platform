@@ -603,13 +603,15 @@ async fn complete_onboarding(
     let subject = session.user_id.to_string();
     rate_limit::check(&state, "onboarding", &subject, 10, HOUR).await?;
     let mut tx = state.pool.begin().await?;
-    let email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1 FOR UPDATE")
-        .bind(session.user_id)
-        .fetch_one(&mut *tx)
-        .await?;
-    // From the address, not the stored key: a shadow account (see `oidc`) must behave
-    // like any other here, while its links can never be consumed.
+    let (email, stored_key): (String, String) =
+        sqlx::query_as("SELECT email, email_normalized FROM users WHERE id = $1 FOR UPDATE")
+            .bind(session.user_id)
+            .fetch_one(&mut *tx)
+            .await?;
+    // From the address, not the stored key: a shadow account (see `oidc`) must answer
+    // like any other here.
     let normalized = normalize_email(&email);
+    let shadow = oidc::is_shadow(&stored_key);
     let mut errors = Errors::default();
     if normalize_email(&body.email) != normalized {
         errors.add("email", "mismatch");
@@ -643,6 +645,16 @@ async fn complete_onboarding(
     if !complete {
         let client_id =
             clients::upsert_linked(&mut tx, business.id, session.user_id, &email, &profile).await?;
+        // A shadow carries someone else's address: staff must not see it as a live client.
+        if shadow {
+            sqlx::query(
+                "UPDATE clients SET status = 'archived' WHERE business_id = $1 AND id = $2",
+            )
+            .bind(business.id)
+            .bind(client_id)
+            .execute(&mut *tx)
+            .await?;
+        }
         if let Some(notice) = accepted.whatsapp_notice {
             clients::set_whatsapp(
                 &mut tx,
@@ -668,8 +680,12 @@ async fn complete_onboarding(
         "onboarding",
     )
     .await?;
+    // Never for a shadow (the mail would reach the real owner and could not be used), and
+    // within the same per-address budget as registration.
     if !session.email_verified
+        && !shadow
         && !accounts::has_live_token(&mut tx, session.user_id, Purpose::VerifyEmail).await?
+        && mail_allowed(&state, "register.email", &normalized).await?
     {
         accounts::issue_token(
             &mut tx,

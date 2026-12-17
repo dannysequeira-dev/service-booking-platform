@@ -9,11 +9,11 @@ import { DateNavigator, SlotGrid } from "../booking/steps";
 import { Alert, Loading, LoadError } from "../ui";
 import { useAdmin } from "./shell";
 
-export function useAvailability(serviceIds: string, professionalId: string, date: string) {
+export function useAvailability(serviceIds: string, professionalId: string, date: string, excludeAppointmentId?: string) {
   const { base } = useAdmin();
   return useResource(serviceIds && professionalId ? `admin-slots:${serviceIds}:${professionalId}:${date}` : null, () =>
     api.get<Availability>(`${base}/availability`, {
-      query: { serviceIds, professionalId, fromLocalDate: date, toLocalDate: date },
+      query: { serviceIds, professionalId, fromLocalDate: date, toLocalDate: date, excludeAppointmentId },
     }),
   );
 }

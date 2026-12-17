@@ -3178,6 +3178,8 @@ export interface operations {
                 professionalId: string;
                 fromLocalDate: string;
                 toLocalDate: string;
+                /** @description The appointment being moved, so its own block does not hide nearby times. */
+                excludeAppointmentId?: string;
             };
             header?: never;
             path: {

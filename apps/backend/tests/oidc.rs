@@ -546,6 +546,34 @@ async fn unasserted_email_does_not_reveal_an_existing_account() {
         .await,
         0
     );
+    // Completing onboarding on a shadow mails nobody and leaves no live client record.
+    let mut shadow = app.client();
+    let claims = |nonce: &str| {
+        let mut c = microsoft(&issuer, nonce, TENANT, existing);
+        c["sub"] = json!("ms-shadow");
+        c
+    };
+    assert_eq!(sign_in(&mut shadow, &issuer, claims).await, "onboarding");
+    let queued = app.count("SELECT count(*) FROM notification_jobs").await;
+    let (_, me) = shadow.get("/auth/me").await;
+    shadow.csrf = me["csrfToken"].as_str().map(str::to_owned);
+    let mut body = app.registration(existing).await;
+    body.as_object_mut().unwrap().remove("password");
+    body["whatsappConsent"] = json!({ "granted": false });
+    let (status, body) = shadow.post("/auth/complete-onboarding", body).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(
+        app.count("SELECT count(*) FROM notification_jobs").await,
+        queued
+    );
+    assert_eq!(
+        app.count(
+            "SELECT count(*) FROM clients c JOIN users u ON u.id = c.linked_user_id
+             WHERE u.email_normalized LIKE 'shadow:%' AND c.status <> 'archived'"
+        )
+        .await,
+        0
+    );
 
     // The owner can still link that identity to the real account.
     let mut owner = app.client();

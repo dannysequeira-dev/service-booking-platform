@@ -41,7 +41,7 @@ function Reschedule({ data, run, pending }: {
   // Staff may keep the current professional even after their public profile is withdrawn.
   const unpublished = professionals.data && !professionals.data.some((p) => p.id === data.professional.id) ? data.professional : null;
   const eligible = unpublished?.id === professionalId || professionals.data?.some((p) => p.id === professionalId);
-  const availability = useAvailability(serviceIds, eligible ? professionalId : "", date);
+  const availability = useAvailability(serviceIds, eligible ? professionalId : "", date, data.id);
   const slot = availability.data?.slots.find((s) => s.startAt === startAt);
 
   async function submit() {

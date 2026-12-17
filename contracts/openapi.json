@@ -1201,6 +1201,16 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "excludeAppointmentId",
+            "in": "query",
+            "description": "The appointment being moved, so its own block does not hide nearby times.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {

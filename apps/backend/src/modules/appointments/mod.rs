@@ -128,6 +128,14 @@ pub struct AvailabilityQuery {
     pub to_local_date: NaiveDate,
 }
 
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(rename_all = "camelCase")]
+pub struct RescheduleQuery {
+    /// The appointment being moved, so its own block does not hide nearby times.
+    pub exclude_appointment_id: Option<Uuid>,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Availability {
@@ -165,26 +173,41 @@ async fn availability(
     .await?;
     let mut conn = state.pool.acquire().await?;
     let business = businesses::by_slug(&mut conn, &slug).await?;
-    quote_and_slots(&state, &mut conn, business.id, query, true).await
+    quote_and_slots(&state, &mut conn, business.id, query, true, None).await
 }
 
 /// Preview for staff: also covers active professionals whose profile is not published.
 #[utoipa::path(get, path = "/api/v1/b/{slug}/admin/availability", tag = "appointments",
     operation_id = "getStaffAvailability",
-    params(("slug" = String, Path), AvailabilityQuery),
+    params(("slug" = String, Path), AvailabilityQuery, RescheduleQuery),
     responses((status = 200, body = Availability), (status = 403, body = ErrorBody),
               (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
 async fn admin_availability(
     State(state): State<AppState>,
     staff: Staff,
     ApiQuery(query): ApiQuery<AvailabilityQuery>,
+    ApiQuery(moving): ApiQuery<RescheduleQuery>,
 ) -> Result<Json<Availability>, ApiError> {
     let scope = staff.scope(WRITE.0, WRITE.1)?;
     if own_filter(scope).is_some_and(|own| own != query.professional_id) {
         return Err(ApiError::Forbidden);
     }
     let mut conn = state.pool.acquire().await?;
-    quote_and_slots(&state, &mut conn, staff.business.id, query, false).await
+    let exclude = moving.exclude_appointment_id;
+    if let Some(id) = exclude {
+        let professional: Uuid = sqlx::query_scalar(
+            "SELECT professional_id FROM appointments WHERE business_id = $1 AND id = $2",
+        )
+        .bind(staff.business.id)
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+        if own_filter(scope).is_some_and(|own| own != professional) {
+            return Err(ApiError::NotFound);
+        }
+    }
+    quote_and_slots(&state, &mut conn, staff.business.id, query, false, exclude).await
 }
 
 async fn quote_and_slots(
@@ -193,6 +216,7 @@ async fn quote_and_slots(
     business_id: Uuid,
     query: AvailabilityQuery,
     published_only: bool,
+    exclude: Option<Uuid>,
 ) -> Result<Json<Availability>, ApiError> {
     let ids = public::parse_service_ids(&query.service_ids)?;
     let range = (query.from_local_date, query.to_local_date);
@@ -212,7 +236,7 @@ async fn quote_and_slots(
         range,
         offer.total_minutes.into(),
         Utc::now(),
-        None,
+        exclude,
     )
     .await?;
     let secret = state.config.session_secret.expose().as_bytes();

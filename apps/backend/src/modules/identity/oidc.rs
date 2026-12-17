@@ -42,6 +42,11 @@ const FLOW_COOKIE: &str = "__Host-auth-flow";
 const FLOW_SECONDS: u64 = 600;
 /// Placeholder key of a shadow account; not an address, so it never matches one.
 const SHADOW_PREFIX: &str = "shadow:";
+
+/// Whether a stored account key belongs to a shadow of an already proven address.
+pub(super) fn is_shadow(email_normalized: &str) -> bool {
+    email_normalized.starts_with(SHADOW_PREFIX)
+}
 /// Tenant of personal Microsoft accounts.
 const CONSUMER_TENANT: &str = "9188040d-6c67-4c5b-b112-36a304b66dad";
 
