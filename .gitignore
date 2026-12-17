@@ -27,3 +27,6 @@ certs/
 *.key
 *.pfx
 professional-media/
+
+# Local database and media backups
+backups/

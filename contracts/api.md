@@ -17,7 +17,7 @@ Stable codes: VALIDATION_ERROR 400/422, UNAUTHENTICATED 401, EMAIL_UNVERIFIED/PR
 | GET /auth/config | business slug optional | enabled providers, CSRF bootstrap as applicable; no secrets |
 | GET /auth/me | session | id, own account data, verify/onboarding state, memberships & permissions |
 | POST /auth/register | givenNames,familyNames,email,password,whatsappPhone,address,businessSlug,legal versions and separate choices | generic 202, pending user + verification job |
-| POST /auth/verify-email | token | 204 consume one time |
+| POST /auth/verify-email | token, password? | 204 consume one time; password required unless a session of that account is sent |
 | POST /auth/resend-verification | email | generic 202 |
 | POST /auth/login | email,password | Set-Cookie, 200 minimal session (limited if unverified) |
 | POST /auth/logout | — | revoke, clear cookie, 204 |
@@ -36,6 +36,8 @@ Stable codes: VALIDATION_ERROR 400/422, UNAUTHENTICATED 401, EMAIL_UNVERIFIED/PR
 | GET B/legal/documents | kind,locale optional | current effective published versions and text; no drafts |
 
 Auth link routes use safe redirect allowlisting and explicit user action. Onboarding cannot accept nonexistent/stale policy versions; require latest mandatory policy before booking, not optional consents. Public availability is rate-limited.
+
+Identity refinements (implemented): `accept-invite` also takes givenNames, familyNames and password when the invited address has no verified account (the emailed token proves the mailbox); a verified account must be signed in and match. `legal` in register/onboarding/acceptances is {termsDocumentId, privacyDocumentId, acceptTerms, acknowledgePrivacy, processingConsent}; `whatsappConsent` is {granted, noticeDocumentId}. Mail links are /verify-email, /reset-password and /accept-invite with `#token=`.
 
 ## Customer
 
@@ -56,6 +58,8 @@ Requires verified email, active account and complete self-service CRM profile (n
 | GET B/me/privacy-requests | cursor | own request status |
 
 Self-service client created/linked transactionally at registration/onboarding; require complete profile and verified email before booking. Address object: {countryCode, line, province?, locality?, district?}; first two required, bound length, no geocoding. Phone E.164 WhatsApp-capable entered separately from optional consent; verified destination required for sends. Internal invite does not require residential address. No clientId accepted in self booking. Professional list shows only published, active, all services. Preserve serviceIds order; changing selection invalidates quote and time. Quote fingerprint is opaque server-derived canonical hash/HMAC of business, professional, ordered item IDs/versions, durations/prices and buffer, not a hold or authorization. Compare under lock; stale -> 409 QUOTE_CHANGED and show fresh preview; slot conflict -> SLOT_UNAVAILABLE. Reschedule preview uses existing serviceIds and target professional current assignments; do not charge, accept no price/end/duration from customer. Response always distinguish serviceEndAt vs blockedUntilAt.
+
+Booking refinements (implemented): `GET B/admin/availability` takes the public availability query and needs appointments write (own scope: own professional); it also covers active unpublished professionals, which staff may book and reschedule while public and customer paths require a published profile. appointment, catalog and schedule admin lists are {items, nextCursor}; public services/professionals are arrays. cancel `reasonCategory` is schedule_conflict | no_longer_needed | other (optional); `customerVisibleReason` is staff only. Slots also carry `utcOffsetMinutes`. QUOTE_CHANGED carries no preview: refetch availability. Outcome needs a started appointment; customer changes after the cancellation cutoff return INVALID_TRANSITION. Appointments list ascending when `from` is set (or neither bound), otherwise descending; staff also filter by local `date`. Photo upload is multipart `file` + `photoConsent=true` on B/admin/professionals/{id}/photo. Schedule times are local `HH:MM` strings (`24:00` = end of day).
 
 ## Staff / owner
 
@@ -91,6 +95,17 @@ Prefix B/admin. Permission catalog in security doc; each route must be scoped to
 | GET /legal/documents; POST /legal/documents; POST /legal/documents/{id}/publish | owner-only legal.publish; immutable published version; validity checks |
 | GET /privacy-requests; PATCH /privacy-requests/{id} | owner-only privacy.manage; documented response/identity check |
 | GET /audit | owner audit.read; sanitized, paginated |
+
+Identity and backoffice refinements (implemented): per-address limits on register, resend and forgot are silent (202, nothing minted or revoked); login never blocks an address across sources. A mailbox-only proof (reset or invite on a never-verified account) discards the unproven profile, acceptances and WhatsApp opt-in. Accepting an invitation while signed in rotates the session cookie. `bootstrap-owner` needs `--new-business` once any owner exists. Professional `membershipId` changes are owner only; explicit `null` unlinks. Client writes are one `ClientInput` shape (create needs givenNames; on PATCH an empty string clears an optional field). Client notes assigned-scope writers change only their own notes. Staff WhatsApp grant needs noticeDocumentId, the stored phone and evidenceMethod. A role held by a member or pending invitation cannot be deleted. Only failed appointment notifications can be retried. Clients with future confirmed appointments cannot be archived.
+
+Messaging, federated login, legal and privacy (implemented):
+
+- `GET B/public/business` adds `whatsapp`: `disabled` | `simulated` | `live`. Settings add `whatsappEnabled` (business switch, default off). `GET /auth/me` adds `hasPassword` and `linkedProviders`.
+- WhatsApp is sent only with: provider and business switch on, active client, latest consent granted for the stored number, and that number verified. Verification is staff assisted: `PUT B/admin/clients/{id}/preferences/whatsapp/verification` {verified, phone, method: in_person|phone_call|written_form|message} (clients.write.all, audited). A new number drops consent and verification.
+- Notification states add delivery evidence from the webhook. `unknown` is never retried automatically or manually.
+- `GET /auth/oidc/{provider}/start?returnTo=booking|profile|admin|appointments` answers 303. The callback redirects to the return page, `/onboarding`, `/cuenta/perfil?linked={provider}` or `?error=` `oidc_failed` | `oidc_account_exists` (only when the provider asserts the address; otherwise the outcome matches a new sign-up and the owner is mailed) | `oidc_email_required` (on `/ingresar`; linking failures on `/cuenta/perfil`). `POST /auth/oidc/{provider}/link` {password?} returns {authorizationUrl}; accounts without a password need a sign-in within the last 5 minutes. Cookie `__Host-auth-flow` (10 minutes). Accounts created this way have no password: the verification link must be opened with the signed-in session.
+- Legal: `GET/POST B/admin/legal/documents`, `PUT .../{id}` (drafts only), `POST .../{id}/publish` {effectiveAt?}. Publishing a version lower than one already published answers 409 INVALID_TRANSITION; only already effective versions become superseded. Production refuses demo or `[bracketed]` text and a business without legal name and contact email.
+- Privacy: `GET/POST B/me/privacy-requests` (body {type, details?}; list is {items, nextCursor}). `GET B/admin/privacy-requests?status=`, `PATCH .../{id}` {status?, dueAt?, dueReason?, identityMethod?: verified_account|in_person|phone_call|written_form, note?} (`dueAt` is extension only, later than the current date, at most 30 days after reception, and needs `dueReason`, max 500, no personal data; old and new dates are audited), `GET .../{id}/export?includeNotes=` (needs a recorded identity check), `POST .../{id}/anonymize` (deletion request in_review; 409 SCHEDULE_CONFLICT while future appointments exist). Due date: 5 weekdays, holidays not considered. Correction uses the existing client editing endpoints.
 
 ## Webhook and health
 

@@ -1,0 +1,11 @@
+# Lockfile-only entries: Cargo records sqlx's optional MySQL and SQLite drivers, which this
+# PostgreSQL-only build never compiles. Evidence (both print "nothing to print"):
+#   cargo tree --locked --target all -e all -i rsa
+#   cargo tree --locked --target all -e all -i libsqlite3-sys
+# Re-run it before touching the sqlx features or adding a dependency; drop these once sqlx
+# stops listing them.
+[advisories]
+ignore = [
+    "RUSTSEC-2023-0071", # rsa, only through sqlx-mysql
+    "RUSTSEC-2026-0459", # libsqlite3-sys, only through sqlx-sqlite
+]

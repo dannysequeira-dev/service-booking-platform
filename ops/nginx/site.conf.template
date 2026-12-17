@@ -1,8 +1,19 @@
-# DESIGN REFERENCE ONLY: validate/runtime-render the template.
-# Explicit envsubst allowlist: NGINX_SERVER_NAME PUBLIC_BASE_URL NGINX_CANONICAL_AUTHORITY NGINX_CANONICAL_PORT.
-# Include in http context; preserve native Nginx variables.
-log_format privacy_safe '$request_id $request_method $status $request_time';
-access_log /var/log/nginx/access.log privacy_safe;
+# Rendered by entrypoint.sh with an explicit envsubst allowlist:
+# NGINX_SERVER_NAME PUBLIC_BASE_URL NGINX_CANONICAL_AUTHORITY NGINX_CANONICAL_PORT NGINX_HSTS.
+# Native nginx variables are preserved.
+
+# Docker DNS, re-resolved so recreated api/web containers are picked up without a reload.
+# Short cache: recreated or restarted containers can come back on different addresses.
+resolver 127.0.0.11 valid=2s ipv6=off;
+resolver_timeout 3s;
+
+# Loopback-only container healthcheck.
+server {
+    listen 127.0.0.1:8090;
+    access_log off;
+    location / { return 204; }
+}
+
 server {
     listen 8080 default_server;
     server_name _;
@@ -14,6 +25,8 @@ server {
     if ($host != ${NGINX_SERVER_NAME}) { return 421; }
     return 308 ${PUBLIC_BASE_URL}$request_uri;
 }
+
+# Unknown or missing SNI is rejected during the handshake.
 server {
     listen 8443 ssl default_server;
     server_name _;
@@ -22,11 +35,19 @@ server {
 }
 server {
     listen 8443 ssl;
+    http2 on;
     server_name ${NGINX_SERVER_NAME};
+    # Valid SNI with a foreign Host header.
     if ($host != ${NGINX_SERVER_NAME}) { return 421; }
+
     ssl_certificate /etc/nginx/tls/fullchain.pem;
     ssl_certificate_key /etc/nginx/tls/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:tls:5m;
+    ssl_session_tickets off;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
     proxy_set_header Host ${NGINX_CANONICAL_AUTHORITY};
     proxy_set_header X-Forwarded-Host ${NGINX_CANONICAL_AUTHORITY};
     proxy_set_header X-Forwarded-Proto https;
@@ -35,14 +56,31 @@ server {
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header Forwarded "";
     proxy_set_header X-Request-ID $request_id;
-    proxy_http_version 1.1;
-    proxy_set_header Connection "";
-    client_max_body_size 6m;
+
+    proxy_hide_header Strict-Transport-Security;
+    proxy_hide_header X-Content-Type-Options;
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header Referrer-Policy;
     add_header X-Content-Type-Options nosniff always;
-    location /api/v1/ {
-        proxy_pass http://api:8081;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy same-origin always;
+    # Empty (header omitted) unless TLS_MODE=trusted-ca.
+    add_header Strict-Transport-Security "${NGINX_HSTS}" always;
+
+    client_max_body_size 1m;
+
+    set $api_upstream api:8081;
+    set $web_upstream web:3000;
+
+    # The only route that accepts a large body (<=5 MiB image plus multipart framing).
+    location ~ ^/api/v1/b/[^/]+/admin/professionals/[^/]+/photo/?$ {
+        client_max_body_size 6m;
+        proxy_pass http://$api_upstream;
+    }
+    location /api/ {
+        proxy_pass http://$api_upstream;
     }
     location / {
-        proxy_pass http://web:3000;
+        proxy_pass http://$web_upstream;
     }
 }

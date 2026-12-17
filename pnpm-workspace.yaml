@@ -1,0 +1,10 @@
+packages:
+  - apps/web
+  - packages/*
+  - tests/e2e
+saveExact: true
+# Reviewed dependency build scripts; anything else fails the install until reviewed.
+allowBuilds:
+  esbuild: true
+  sharp: true
+  unrs-resolver: true

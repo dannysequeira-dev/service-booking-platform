@@ -1,12 +1,30 @@
-# Service Booking Platform — implementation blueprint
+# Service Booking Platform
 
-**Status:** design repository, not runnable software. Version 4.0 • 2026-12-16 • repository name confirmed; commercial brand TBD.
+**Status:** local MVP, not approved for production. What is verified and what is not: [implementation status](docs/implementation-status.md). Commercial brand TBD.
 
 A white-label appointment and client-management platform. First use: a beauty/hair salon in Costa Rica. The domain is business-neutral: businesses, professionals, services, availability, appointments and clients; no salon-specific table names or fixed branding.
 
-## Start here
+## Quick start (local, synthetic data only)
 
-Repository: [dannysequeira-dev/service-booking-platform](https://github.com/dannysequeira-dev/service-booking-platform). For first setup, follow [GitHub bootstrap](docs/14-github-bootstrap.md), then [Claude kickoff](docs/15-claude-kickoff.md). No application has been implemented yet.
+Needs Docker (Linux containers), Node 24+ and pnpm. No host Rust, PostgreSQL, Nginx or OpenSSL. The same commands work in PowerShell 7 and bash.
+
+```
+node scripts/doctor.mjs --tls
+docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait
+docker compose -f compose.yaml -f compose.dev.yaml run --rm api seed-demo
+docker compose -f compose.yaml -f compose.dev.yaml run --rm api bootstrap-owner --email owner@example.test --business-slug demo-salon
+node scripts/smoke.mjs
+```
+
+- App: https://localhost:8443 (self-signed certificate; your browser warns until you trust it)
+- Local mail (verification links, owner invitation): http://localhost:8025
+- Stop, keeping data: `docker compose -f compose.yaml -f compose.dev.yaml down`. Never add `-v` unless you mean to delete the database and photos.
+- Backup with restore drill: `node scripts/backup.mjs` ([runbook](ops/runbooks/backup-restore.md))
+- Full gate: `node scripts/ci-setup.mjs` once, then `node scripts/quality.mjs` ([CI](docs/ci.md))
+
+## Design documents
+
+Repository: [dannysequeira-dev/service-booking-platform](https://github.com/dannysequeira-dev/service-booking-platform). For first setup, follow [GitHub bootstrap](docs/14-github-bootstrap.md), then [Claude kickoff](docs/15-claude-kickoff.md).
 
 1. Read [CLAUDE.md](CLAUDE.md), the execution brief.
 2. Read [product scope](docs/01-product.md), [architecture and repository tree](docs/02-architecture.md), [data model](contracts/data-model.md), [API contract](contracts/api.md) and [security / authorization](docs/03-security.md).
@@ -31,7 +49,7 @@ Repository: [dannysequeira-dev/service-booking-platform](https://github.com/dann
 
 One business and one location exposed in initial deployment; business scope is present throughout the schema from day one. Modular monolith, REST, no message broker, no Redis, no microservices, no payments, no native app, no public SaaS self-provisioning. No legal compliance or production launch claim. Final legal identity, retention, business cancellation policy and provider configuration require operator review.
 
-Deliverable here is the design and agent/developer tooling only. Graphify wrapper and project configuration are supplied; runtime app source is not yet implemented. Claude must generate the real source, migrations, tests, Dockerfiles, compose, lockfiles and local gate. Do not present design files as completed implementation.
+The documents below remain the behavioral contract for the implementation in `apps/`, `packages/`, `ops/` and `scripts/`.
 
 ## v3 binding product additions
 

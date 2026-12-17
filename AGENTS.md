@@ -8,7 +8,7 @@ The design in README.md, CLAUDE.md, docs/, contracts/, legal/ and ops/ is the so
 - Every privileged action checks permission AND server-derived business scope. Every sensitive object query scopes by business; customers additionally scope by linked account/client.
 - All changes must preserve the booking exclusion constraint and outbox atomicity.
 - No secrets, tokens, production personal data, unchecked migrations or paid provider calls in tests. Never log tokens, authorization headers, cookie contents, notes, phone or raw email.
-- Use pinned dependencies, commit lockfiles, review licenses/security findings and run the local gate. No GitHub Actions for this repository.
+- Use pinned dependencies, commit lockfiles, review licenses/security findings and run the local gate. GitHub Actions is authorized (owner decision, 2026-12-16) for verification only: standard GitHub-hosted Linux runners, the same scripts as the local gate, least-privilege permissions, actions pinned to commit SHAs, minimal artifact retention; no paid runners, secrets, image publishing or automatic deployment. Docker Compose self-hosting must never depend on GitHub. See docs/ci.md.
 - Document assumptions and evidence. Do not claim a feature is complete unless its implementation and tests actually exist and pass.
 
 ## Agent and visual rules

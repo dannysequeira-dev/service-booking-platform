@@ -1,0 +1,42 @@
+# Production overlay: same release images, real domain, trusted CA certificate on 80/443.
+# TLS_CERT_DIR is a restricted external directory; privkey.pem must be readable by gid 101.
+x-production: &production
+  APP_ENV: production
+  TLS_MODE: trusted-ca
+
+services:
+  migrate:
+    environment: *production
+
+  api:
+    environment: &production-backend
+      APP_ENV: production
+      TLS_MODE: trusted-ca
+      EMAIL_DRIVER: smtp
+      SMTP_HOST: ${SMTP_HOST:?set the production SMTP host}
+      SMTP_PORT: ${SMTP_PORT:?set the production SMTP port}
+      SMTP_TLS: ${SMTP_TLS:?set the production SMTP TLS mode}
+      SMTP_USERNAME: ${SMTP_USERNAME:?set the production SMTP user}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?set the production SMTP password}
+      EMAIL_FROM: ${EMAIL_FROM:?set the production sender address}
+    restart: always
+
+  worker:
+    environment: *production-backend
+    restart: always
+
+  web:
+    environment: *production
+    restart: always
+
+  nginx:
+    environment:
+      APP_ENV: production
+      TLS_MODE: trusted-ca
+    ports: !override
+      - "${INGRESS_BIND:-0.0.0.0}:${HTTP_HOST_PORT:-80}:8080"
+      - "${INGRESS_BIND:-0.0.0.0}:${HTTPS_HOST_PORT:-443}:8443"
+    restart: always
+
+  db:
+    restart: always

@@ -1,0 +1,45 @@
+# Local-only additions: Mailpit and the certificate generator.
+services:
+  mailpit:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    user: "65534:65534"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["127.0.0.1:${MAILPIT_HOST_PORT:-8025}:8025"]
+    networks: [app]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 128m
+    restart: unless-stopped
+
+  api:
+    depends_on:
+      mailpit: { condition: service_healthy }
+
+  worker:
+    depends_on:
+      mailpit: { condition: service_healthy }
+
+  tls-tool:
+    image: service-booking-tls-tool:${RELEASE_TAG:-dev}
+    build: { context: ., dockerfile: ops/tls-tool/Dockerfile }
+    profiles: [tls]
+    user: "${TLS_TOOL_UID:-101}:${TLS_TOOL_GID:-101}"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      TLS_SERVER_NAME: ${NGINX_SERVER_NAME:-localhost}
+    volumes:
+      - type: bind
+        source: ${TLS_CERT_DIR:-./secrets/tls/local}
+        target: /certs
+        bind: { create_host_path: false }

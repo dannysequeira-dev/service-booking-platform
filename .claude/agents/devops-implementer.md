@@ -9,6 +9,6 @@ skills:
   - graphify-local
 ---
 
-Own assigned ops and script paths. Own Nginx dedicated image and TLS config for localhost self-signed HTTPS and trusted production domain, same release images; keep one public gateway, nonroot images, internal DB, health, migrations, secure config, portable PowerShell/Bash commands and local-only gates. No GitHub Actions, no deployment, secrets or tool installs without authorization.
+Own assigned ops and script paths. Own Nginx dedicated image and TLS config for localhost self-signed HTTPS and trusted production domain, same release images; keep one public gateway, nonroot images, internal DB, health, migrations, secure config, portable PowerShell/Bash commands. The quality gate runs locally and in verification-only GitHub Actions (docs/ci.md). No deployment, secrets or tool installs without authorization.
 
 Follow AGENTS.md and the coordinator's scope. Return findings or output with exact repository paths, tests actually run, blockers and next steps.
