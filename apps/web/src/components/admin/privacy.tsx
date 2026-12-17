@@ -59,7 +59,7 @@ function RequestCard({ request, onChanged }: { request: PrivacyRequest; onChange
     <Card as="li" padding="sm">
       <Stack space="3">
         <div className="app-row app-row-between">
-          <Heading as="h2" size="lg">{t.privacyRequests.types[request.type] ?? request.type}: {request.clientName ?? a.privacy.noName}</Heading>
+          <Heading as="h2" size="lg">{t.privacyRequests.types[request.type] ?? request.type}: {request.clientName || a.privacy.noName}</Heading>
           <Badge variant="outline">{t.privacyRequests.status[request.status] ?? request.status}</Badge>
         </div>
         <p className="app-caption">{a.privacy.received} {when(request.receivedAt)} · {a.privacy.due} {when(request.dueAt)}</p>

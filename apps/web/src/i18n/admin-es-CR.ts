@@ -356,7 +356,9 @@ export const a = {
     filter: "Estado",
     status: { queued: "En cola", processing: "Enviando", sent: "Enviado", delivered: "Entregado", failed: "Falló", unknown: "Resultado incierto", skipped: "No se envía", cancelled: "Cancelado" } as Record<string, string>,
     events: {
-      "appointment.created": "Cita confirmada", "appointment.rescheduled": "Cita reprogramada", "appointment.cancelled": "Cita cancelada", "appointment.reminder": "Recordatorio",
+      "appointment.confirmed": "Cita confirmada", "appointment.rescheduled": "Cita reprogramada", "appointment.cancelled": "Cita cancelada", "appointment.reminder": "Recordatorio",
+      "identity.verify_email": "Verificación de correo", "identity.welcome": "Bienvenida", "identity.reset_password": "Restablecer contraseña",
+      "identity.staff_invite": "Invitación al equipo", "identity.account_exists": "Aviso de cuenta existente",
     } as Record<string, string>,
     attempts: (n: number, max: number) => `Intentos: ${n} de ${max}`,
     retry: "Reintentar envío",
