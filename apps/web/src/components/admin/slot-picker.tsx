@@ -5,15 +5,14 @@ import { api } from "@/lib/api";
 import { addDays } from "@/lib/format";
 import type { Availability } from "@/lib/types";
 import { useResource } from "@/lib/use-resource";
-import { useApp } from "../app-context";
 import { DateNavigator, SlotGrid } from "../booking/steps";
 import { Alert, Loading, LoadError } from "../ui";
 import { useAdmin } from "./shell";
 
 export function useAvailability(serviceIds: string, professionalId: string, date: string) {
-  const { slug } = useApp();
+  const { base } = useAdmin();
   return useResource(serviceIds && professionalId ? `admin-slots:${serviceIds}:${professionalId}:${date}` : null, () =>
-    api.get<Availability>(`/b/${slug}/public/availability`, {
+    api.get<Availability>(`${base}/availability`, {
       query: { serviceIds, professionalId, fromLocalDate: date, toLocalDate: date },
     }),
   );

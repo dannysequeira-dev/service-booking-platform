@@ -28,6 +28,7 @@ function RequestCard({ request, onChanged }: { request: PrivacyRequest; onChange
   const [identity, setIdentity] = useState(request.identityMethod ?? "");
   const [note, setNote] = useState(request.note ?? "");
   const [due, setDue] = useState("");
+  const [dueReason, setDueReason] = useState("");
   const [includeNotes, setIncludeNotes] = useState(false);
   const { id } = request;
   const path = `${base}/privacy-requests/${id}`;
@@ -40,6 +41,7 @@ function RequestCard({ request, onChanged }: { request: PrivacyRequest; onChange
       note: note.trim() || undefined,
       // End of the chosen day, on this device's clock.
       dueAt: due ? new Date(`${due}T23:59:00`).toISOString() : undefined,
+      dueReason: due ? dueReason.trim() || undefined : undefined,
     };
     if (await action.run(() => api.patch(path, { body }), a.saved)) onChanged();
   }
@@ -73,6 +75,7 @@ function RequestCard({ request, onChanged }: { request: PrivacyRequest; onChange
                 <Input id={`due-${id}`} type="date" value={due} onChange={(e) => setDue(e.target.value)} />
               </div>
             </div>
+            {due && <TextArea id={`due-reason-${id}`} label={a.privacy.dueReason} maxLength={500} value={dueReason} onChange={(e) => setDueReason(e.target.value)} />}
             <TextArea id={`note-${id}`} label={a.privacy.note} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
             <div className="app-row">
               <Button variant="outline" loading={action.pending} onClick={() => review()}>{a.privacy.save}</Button>

@@ -335,6 +335,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/b/{slug}/admin/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview for staff: also covers active professionals whose profile is not published. */
+        get: operations["getStaffAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/b/{slug}/admin/clients": {
         parameters: {
             query?: never;
@@ -2022,8 +2039,14 @@ export interface components {
             type: string;
         };
         PrivacyReview: {
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Extension only: later than the current due date and at most 30 days after
+             *     reception. Needs `dueReason`.
+             */
             dueAt?: string | null;
+            /** @description Why the due date moves. Recorded in the audit trail: no personal data. */
+            dueReason?: string | null;
             identityMethod?: null | components["schemas"]["IdentityMethod"];
             /** @description Outcome shown to the requester; required to reject. */
             note?: string | null;
@@ -3138,6 +3161,57 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getStaffAvailability: {
+        parameters: {
+            query: {
+                /** @description Ordered, comma-separated service IDs. */
+                serviceIds: string;
+                professionalId: string;
+                fromLocalDate: string;
+                toLocalDate: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Availability"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

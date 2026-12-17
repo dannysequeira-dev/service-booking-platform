@@ -75,6 +75,7 @@ export const a = {
     received: "Recibida",
     due: "Vence",
     newDue: "Nuevo vencimiento (opcional)",
+    dueReason: "Motivo de la prórroga (máximo 30 días desde la recepción)",
     identity: "Verificación de identidad",
     identityNone: "Sin registrar",
     identityMethods: { verified_account: "Cuenta verificada", in_person: "En persona", phone_call: "Llamada", written_form: "Formulario escrito" } as Record<string, string>,

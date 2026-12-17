@@ -38,7 +38,9 @@ function Reschedule({ data, run, pending }: {
   const professionals = useResource(`admin-pros:${serviceIds}`, () =>
     api.get<Professional[]>(`/b/${slug}/public/professionals`, { query: { serviceIds } }),
   );
-  const eligible = professionals.data?.some((p) => p.id === professionalId);
+  // Staff may keep the current professional even after their public profile is withdrawn.
+  const unpublished = professionals.data && !professionals.data.some((p) => p.id === data.professional.id) ? data.professional : null;
+  const eligible = unpublished?.id === professionalId || professionals.data?.some((p) => p.id === professionalId);
   const availability = useAvailability(serviceIds, eligible ? professionalId : "", date);
   const slot = availability.data?.slots.find((s) => s.startAt === startAt);
 
@@ -59,6 +61,7 @@ function Reschedule({ data, run, pending }: {
         onChange={(e) => { setProfessionalId(e.target.value); setStartAt(null); }}
         options={[
           ...(eligible ? [] : [{ value: "", label: t.booking.chooseProfessional }]),
+          ...(unpublished ? [{ value: unpublished.id, label: unpublished.displayName }] : []),
           ...professionals.data.map((p) => ({ value: p.id, label: `${p.displayName} (${t.common.minutes(p.totalServiceMinutes)})` })),
         ]} />
       {eligible && (
