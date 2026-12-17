@@ -2,6 +2,7 @@ import type { APIRequestContext } from "@playwright/test";
 import { admin, login, me, newApi, ok, pub, send, type Playwright } from "./api.ts";
 import { SLUG } from "./env.ts";
 import { mailLink } from "./mailpit.ts";
+import { utc } from "./time.ts";
 
 export const tag = (project: string) => `${project}-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
 
@@ -92,4 +93,14 @@ export async function createCustomer(playwright: Playwright, project: string): P
   await ok(login(api, email, password));
   await ok(api.get(`/api/v1${me}/profile`));
   return { api, email, password, name: `Clienta ${run}` };
+}
+
+/** Books `clock` (Costa Rica time) of `day` through the API, for journeys that start from a booking. */
+export async function book(customer: Customer, serviceIds: string[], professionalId: string, day: string, clock: string) {
+  const offer = await availability(customer.api, serviceIds, professionalId, day);
+  const slot = offer.slots.find((s) => s.startAt.startsWith(utc(day, clock)));
+  if (!slot) throw new Error(`no free slot ${day} ${clock}`);
+  return ok<{ id: string; version: number }>(send(customer.api, "POST", `${me}/appointments`,
+    { serviceIds, professionalId, startAt: slot.startAt, quoteFingerprint: offer.quoteFingerprint },
+    { "idempotency-key": `e2e-${tag("book")}` }));
 }

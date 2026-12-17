@@ -27,7 +27,7 @@ export async function mail(to: string, pattern: RegExp): Promise<Mail> {
   return hit!;
 }
 
-export async function mailLink(to: string, page: "verify-email" | "accept-invite"): Promise<string> {
+export async function mailLink(to: string, page: "verify-email" | "accept-invite" | "reset-password"): Promise<string> {
   const pattern = new RegExp(`https://\\S+/${page}#token=\\S+`);
   return (await mail(to, pattern)).Text.match(pattern)![0];
 }

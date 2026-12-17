@@ -8,6 +8,8 @@ export { expect };
 
 const COOKIES = ["__Host-session", "__Host-preauth"];
 
+type StorageState = string | Awaited<ReturnType<APIRequestContext["storageState"]>>;
+
 export interface Actor {
   context: BrowserContext;
   page: Page;
@@ -84,7 +86,7 @@ export async function inspect(page: Page, name: string) {
 }
 
 export const test = base.extend<
-  { actor: (options?: { storageState?: string }) => Promise<Actor> },
+  { actor: (options?: { storageState?: StorageState }) => Promise<Actor> },
   { ownerApi: APIRequestContext; catalog: Catalog; customer: Customer }
 >({
   actor: async ({ browser, contextOptions, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId, colorScheme }, use) => {
