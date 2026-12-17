@@ -182,7 +182,10 @@ export const t = {
     end: "Fin estimado",
     buffer: (n: number) => `Reservamos ${n} min adicionales de preparación después de tu cita.`,
     policy: "Cancelación",
-    policyText: (minutes: number) => `Podés cancelar o reprogramar hasta ${minutes} minutos antes del inicio.`,
+    policyText: (minutes: number) => {
+      const span = minutes >= 60 && minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`;
+      return `Podés cancelar o reprogramar hasta ${span} antes del inicio.`;
+    },
     policyUnknown: "Aplica la política de cancelación del negocio.",
     confirm: "Confirmar cita",
     confirmReschedule: "Confirmar cambio",

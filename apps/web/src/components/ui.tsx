@@ -42,6 +42,6 @@ export function Avatar({ name, photoUrl }: { name: string; photoUrl?: string | n
     // eslint-disable-next-line @next/next/no-img-element -- authorized media is served by the API as-is
     return <img className="app-avatar" src={photoUrl} alt="" width={64} height={64} />;
   }
-  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
+  const initials = name.split(/\s+/).filter((w) => /^\p{L}/u.test(w)).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
   return <span className="app-avatar" aria-hidden="true">{initials}</span>;
 }

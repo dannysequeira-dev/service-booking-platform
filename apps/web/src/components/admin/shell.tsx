@@ -1,5 +1,5 @@
 "use client";
-import { AppShell, AppShellMain, Sidebar, SidebarContent, SidebarItem, SidebarTrigger } from "@neshel-ui/components";
+import { AppShell, AppShellMain, Sidebar, SidebarContent, SidebarGroup, SidebarItem, SidebarTrigger } from "@neshel-ui/components";
 import { Stack } from "@neshel-ui/layout";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -44,11 +44,13 @@ function Frame({ me, membership, children }: { me: Me; membership: Membership; c
       <AppShell breakpoint="lg" className="app-admin">
         <Sidebar collapsible="none" mobileTitle={a.navLabel} closeLabel={a.closeNav}>
           <SidebarContent aria-label={a.navLabel}>
-            {items.map((item) => (
-              <SidebarItem key={item.href} asChild active={pathname === item.href || (item.href !== "/admin" && pathname.startsWith(`${item.href}/`))}>
-                <Link href={item.href}>{a.nav[item.key]}</Link>
-              </SidebarItem>
-            ))}
+            <SidebarGroup>
+              {items.map((item) => (
+                <SidebarItem key={item.href} asChild active={pathname === item.href || (item.href !== "/admin" && pathname.startsWith(`${item.href}/`))}>
+                  <Link href={item.href}>{a.nav[item.key]}</Link>
+                </SidebarItem>
+              ))}
+            </SidebarGroup>
           </SidebarContent>
         </Sidebar>
         <AppShellMain className="app-admin-main">

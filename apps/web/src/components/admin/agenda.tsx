@@ -75,7 +75,7 @@ function TimeGrid({ columns, timezone, onOpen }: { columns: Column[]; timezone: 
               const until = minutesOfDay(i.blockedUntilAt, c.date, timezone);
               return (
                 <li key={i.id} style={{ position: "absolute", insetInline: 4, insetBlockStart: (from - range.from) * PX_PER_MINUTE }}>
-                  <button type="button" className="app-block" onClick={() => onOpen(i.id)} aria-label={describe(i)}>
+                  <button type="button" className="app-block" onClick={() => onOpen(i.id)}>
                     <span className="app-block-service" style={{ blockSize: Math.max(44, (end - from) * PX_PER_MINUTE) }}>
                       <strong className="app-tnum">{formatTime(i.startAt, timezone)}–{formatTime(i.serviceEndAt, timezone)}</strong>
                       <span>{i.client.displayName}{i.status !== "confirmed" && ` · ${statusLabel(i.status)}`}</span>

@@ -48,7 +48,14 @@ function WeeklyEditor({ schedule, editable, onSaved }: { schedule: Schedule; edi
   const { base } = useAdmin();
   const action = useAction();
   const [invalid, setInvalid] = useState(false);
-  const [week, setWeek] = useState<Interval[][]>(() => a.schedules.weekdays.map((_, i) => schedule.weekly.find((d) => d.weekday === i + 1)?.intervals ?? []));
+  const stored = () => a.schedules.weekdays.map((_, i) => schedule.weekly.find((d) => d.weekday === i + 1)?.intervals ?? []);
+  const [week, setWeek] = useState<Interval[][]>(stored);
+  // A new server version replaces the draft without remounting, so the save message stays visible.
+  const [version, setVersion] = useState(schedule.version);
+  if (schedule.version !== version) {
+    setVersion(schedule.version);
+    setWeek(stored());
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -221,7 +228,7 @@ function ProfessionalSchedule({ id }: { id: string }) {
   const editable = membership.owner || can("schedule.write.all", "schedule.write.own");
   return (
     <>
-      <WeeklyEditor key={data.version} schedule={data} editable={editable} onSaved={schedule.reload} />
+      <WeeklyEditor key={data.professionalId} schedule={data} editable={editable} onSaved={schedule.reload} />
       <Overrides schedule={data} editable={editable} onSaved={schedule.reload} />
     </>
   );

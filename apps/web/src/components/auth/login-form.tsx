@@ -43,7 +43,9 @@ export function LoginForm({ next, error }: { next?: string; error?: string }) {
     api.resetCsrf();
     // An account whose profile still needs completing (e.g. after a password reset) goes there first.
     const me = await api.get<Me>("/auth/me").catch(() => null);
-    const target = safeNext(next);
+    // Staff without a customer profile have nothing under "my appointments".
+    const staffOnly = Boolean(me?.memberships.length) && me?.customerProfiles.length === 0;
+    const target = safeNext(next, staffOnly ? "/admin" : undefined);
     window.location.assign(me?.emailVerified && me.onboardingRequired ? `/onboarding?next=${encodeURIComponent(target)}` : target);
   });
   return (
