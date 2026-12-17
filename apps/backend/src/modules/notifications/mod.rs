@@ -2,9 +2,12 @@
 
 mod admin;
 pub mod mail;
+mod webhook;
+pub mod whatsapp;
 pub mod worker;
 
 use axum::{
+    extract::DefaultBodyLimit,
     routing::{get, post},
     Router,
 };
@@ -24,10 +27,16 @@ pub fn routes() -> Router<AppState> {
             "/b/{slug}/admin/notifications/{id}/retry",
             post(admin::retry),
         )
+        .route(
+            "/webhooks/whatsapp",
+            get(webhook::verify)
+                .post(webhook::receive)
+                .layer(DefaultBodyLimit::max(webhook::BODY_LIMIT)),
+        )
 }
 
 #[derive(OpenApi)]
-#[openapi(paths(admin::list, admin::retry))]
+#[openapi(paths(admin::list, admin::retry, webhook::verify, webhook::receive))]
 pub struct Api;
 
 pub const VERIFY_EMAIL: &str = "identity.verify_email";

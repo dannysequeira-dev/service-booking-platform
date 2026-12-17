@@ -9,7 +9,7 @@ use crate::{
     config::Config,
     modules::{
         businesses::Policy,
-        notifications::{APPOINTMENT_CANCELLED, APPOINTMENT_REMINDER},
+        notifications::{whatsapp, APPOINTMENT_CANCELLED, APPOINTMENT_REMINDER},
     },
 };
 
@@ -44,14 +44,13 @@ async fn job(
     config: &Config,
     change: &Change<'_>,
     (event_type, channel): (&str, &str),
-    recipient: Option<&str>,
+    recipient: Result<&str, &str>,
     at: DateTime<Utc>,
 ) -> sqlx::Result<()> {
     // No usable destination: record why nothing will be sent.
-    let (state, error) = match recipient {
-        Some(_) => ("queued", None),
-        None if channel == "email" => ("skipped", Some("no_recipient")),
-        None => ("skipped", Some("not_opted_in")),
+    let (recipient, state, error) = match recipient {
+        Ok(to) => (Some(to), "queued", None),
+        Err(reason) => (None, "skipped", Some(reason)),
     };
     sqlx::query(
         "INSERT INTO notification_jobs
@@ -96,10 +95,11 @@ pub async fn enqueue(
             .fetch_one(&mut *conn)
             .await?;
     let now = Utc::now();
-    let to = email.as_deref();
+    let to = email.as_deref().ok_or("no_recipient");
     job(conn, config, change, (event_type, "email"), to, now).await?;
-    // No provider adapter yet: shown to the user as skipped, never queued.
-    job(conn, config, change, (event_type, "whatsapp"), None, now).await?;
+    let phone = whatsapp::destination(conn, config, change.policy.id, change.client_id).await?;
+    let phone = phone.as_deref().map_err(|reason| *reason);
+    job(conn, config, change, (event_type, "whatsapp"), phone, now).await?;
     let reminders: bool = sqlx::query_scalar(
         "SELECT COALESCE((SELECT reminder_enabled FROM notification_settings
                           WHERE business_id = $1), true)",
@@ -108,9 +108,13 @@ pub async fn enqueue(
     .fetch_one(&mut *conn)
     .await?;
     let due = change.start_at - Duration::minutes(change.policy.reminder_offset_minutes.into());
-    if event_type != APPOINTMENT_CANCELLED && reminders && due > now && to.is_some() {
-        let kind = (APPOINTMENT_REMINDER, "email");
-        job(conn, config, change, kind, to, due).await?;
+    if event_type != APPOINTMENT_CANCELLED && reminders && due > now {
+        for (channel, to) in [("email", to), ("whatsapp", phone)] {
+            if to.is_ok() {
+                let kind = (APPOINTMENT_REMINDER, channel);
+                job(conn, config, change, kind, to, due).await?;
+            }
+        }
     }
     Ok(())
 }

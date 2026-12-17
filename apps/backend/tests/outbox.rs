@@ -5,7 +5,7 @@ mod common;
 use axum::http::StatusCode;
 use booking_api::{
     config::Config,
-    modules::notifications::{mail::Mailer, worker},
+    modules::notifications::{mail::Mailer, whatsapp::WhatsApp, worker},
 };
 use common::App;
 use serde_json::json;
@@ -82,7 +82,7 @@ async fn job(app: &App) -> (String, i32, bool) {
 async fn deliver(app: &App, mailer: &Mailer) {
     app.exec("UPDATE notification_jobs SET available_at = now() WHERE state = 'queued'")
         .await;
-    worker::process_due(&app.pool, &app.config, mailer)
+    worker::process_due(&app.pool, &app.config, mailer, &WhatsApp::Disabled)
         .await
         .unwrap();
 }
@@ -111,7 +111,7 @@ async fn temporary_failures_and_outages_retry_a_bounded_number_of_times() {
     deliver(&app, &busy).await;
     assert_eq!(job(&app).await, ("queued".into(), 1, true));
     // Backoff: not due again immediately.
-    worker::process_due(&app.pool, &app.config, &busy)
+    worker::process_due(&app.pool, &app.config, &busy, &WhatsApp::Disabled)
         .await
         .unwrap();
     assert_eq!(job(&app).await.1, 1);
@@ -159,8 +159,8 @@ async fn concurrent_workers_send_each_job_once() {
     let sent = std::sync::Arc::default();
     let memory = Mailer::Memory(std::sync::Arc::clone(&sent));
     let (first, second) = tokio::join!(
-        worker::process_due(&app.pool, &app.config, &memory),
-        worker::process_due(&app.pool, &app.config, &memory),
+        worker::process_due(&app.pool, &app.config, &memory, &WhatsApp::Disabled),
+        worker::process_due(&app.pool, &app.config, &memory, &WhatsApp::Disabled),
     );
     assert_eq!(first.unwrap() + second.unwrap(), 1);
     assert_eq!(sent.lock().unwrap().len(), 1);

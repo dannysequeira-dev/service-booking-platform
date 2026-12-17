@@ -2,6 +2,7 @@
 
 pub mod accounts;
 pub mod me;
+mod oidc;
 pub mod password;
 pub mod sessions;
 
@@ -60,6 +61,9 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/reset-password", post(reset_password))
         .route("/auth/complete-onboarding", post(complete_onboarding))
         .route("/auth/accept-invite", post(access::invitations::accept))
+        .route("/auth/oidc/{provider}/start", get(oidc::start))
+        .route("/auth/oidc/{provider}/callback", get(oidc::callback))
+        .route("/auth/oidc/{provider}/link", post(oidc::link))
 }
 
 #[derive(OpenApi)]
@@ -74,7 +78,10 @@ pub fn routes() -> Router<AppState> {
     forgot_password,
     reset_password,
     complete_onboarding,
-    access::invitations::accept
+    access::invitations::accept,
+    oidc::start,
+    oidc::callback,
+    oidc::link
 ))]
 pub struct Api;
 
@@ -129,10 +136,9 @@ async fn config(
         }
     };
     let body = AuthConfig {
-        // OIDC routes are not implemented yet: advertise nothing that cannot work.
         providers: Providers {
-            google: false,
-            microsoft: false,
+            google: state.config.google_oidc.is_some(),
+            microsoft: state.config.microsoft_oidc.is_some(),
         },
         csrf_token: csrf::token(state.config.session_secret.expose().as_bytes(), &binding)?,
         password_min_length: PASSWORD_MIN,

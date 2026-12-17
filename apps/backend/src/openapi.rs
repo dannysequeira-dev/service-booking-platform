@@ -4,7 +4,7 @@ use crate::{
     http::error::{ErrorBody, ErrorDetail, FieldError},
     modules::{
         access, appointments, audit, businesses, catalog, clients, dashboard, identity, legal,
-        notifications, scheduling,
+        notifications, privacy, scheduling,
     },
 };
 
@@ -27,6 +27,7 @@ pub fn document() -> utoipa::openapi::OpenApi {
         notifications::Api::openapi(),
         audit::Api::openapi(),
         legal::Api::openapi(),
+        privacy::Api::openapi(),
         businesses::Api::openapi(),
         catalog::Api::openapi(),
         scheduling::Api::openapi(),

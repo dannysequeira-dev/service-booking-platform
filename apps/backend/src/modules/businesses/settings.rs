@@ -41,6 +41,8 @@ pub struct Settings {
     pub slot_step_minutes: i32,
     pub reminder_offset_minutes: i32,
     pub reminder_enabled: bool,
+    /// Business switch; nothing is sent unless the deployment also has a provider.
+    pub whatsapp_enabled: bool,
     pub buffer_minutes: i32,
 }
 
@@ -62,6 +64,7 @@ pub struct SettingsRequest {
     slot_step_minutes: Option<i32>,
     reminder_offset_minutes: Option<i32>,
     reminder_enabled: Option<bool>,
+    whatsapp_enabled: Option<bool>,
 }
 
 async fn load(conn: &mut PgConnection, business_id: Uuid) -> Result<Settings, ApiError> {
@@ -70,6 +73,7 @@ async fn load(conn: &mut PgConnection, business_id: Uuid) -> Result<Settings, Ap
                 b.contact_address, b.locale, b.currency::text AS currency, b.timezone,
                 b.lead_minutes, b.horizon_days, b.cancellation_cutoff_minutes, b.slot_step_minutes,
                 b.reminder_offset_minutes, COALESCE(n.reminder_enabled, true) AS reminder_enabled,
+                COALESCE(n.whatsapp_enabled, false) AS whatsapp_enabled,
                 $2 AS buffer_minutes
          FROM businesses b LEFT JOIN notification_settings n ON n.business_id = b.id
          WHERE b.id = $1",
@@ -254,6 +258,26 @@ pub async fn update(
                         last_error_code = 'reminders_disabled', updated_at = now()
                  WHERE business_id = $1 AND event_type = 'appointment.reminder'
                    AND state = 'queued'",
+            )
+            .bind(business_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+    if let Some(enabled) = body.whatsapp_enabled {
+        sqlx::query(
+            "INSERT INTO notification_settings (business_id, whatsapp_enabled) VALUES ($1, $2)
+             ON CONFLICT (business_id) DO UPDATE SET whatsapp_enabled = $2, updated_at = now()",
+        )
+        .bind(business_id)
+        .bind(enabled)
+        .execute(&mut *tx)
+        .await?;
+        if !enabled {
+            sqlx::query(
+                "UPDATE notification_jobs SET state = 'cancelled',
+                        last_error_code = 'business_disabled', updated_at = now()
+                 WHERE business_id = $1 AND channel = 'whatsapp' AND state = 'queued'",
             )
             .bind(business_id)
             .execute(&mut *tx)

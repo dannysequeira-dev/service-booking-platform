@@ -272,6 +272,10 @@ async fn demo_catalog(conn: &mut PgConnection, business_id: Uuid) -> anyhow::Res
     if existing > 0 {
         return Ok(());
     }
+    sqlx::query("UPDATE notification_settings SET whatsapp_enabled = true WHERE business_id = $1")
+        .bind(business_id)
+        .execute(&mut *conn)
+        .await?;
     let mut services = Vec::new();
     for (name, price) in DEMO_SERVICES {
         let id: Uuid = sqlx::query_scalar(

@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use super::{
     mail::{Mailer, Outgoing, SendError},
+    whatsapp::{self, Failure, Template, WhatsApp},
     ACCOUNT_EXISTS, APPOINTMENT_CANCELLED, APPOINTMENT_CONFIRMED, APPOINTMENT_REMINDER,
     APPOINTMENT_RESCHEDULED, RESET_PASSWORD, STAFF_INVITE, VERIFY_EMAIL, WELCOME,
 };
@@ -23,6 +24,8 @@ const BATCH: usize = 20;
 struct Job {
     id: Uuid,
     business_id: Option<Uuid>,
+    client_id: Option<Uuid>,
+    channel: String,
     appointment_id: Option<Uuid>,
     appointment_version: Option<i32>,
     event_type: String,
@@ -37,14 +40,19 @@ struct Job {
 }
 
 /// Releases stale work and sends what is due. Returns the number of jobs handled.
-pub async fn process_due(pool: &PgPool, config: &Config, mailer: &Mailer) -> anyhow::Result<usize> {
+pub async fn process_due(
+    pool: &PgPool,
+    config: &Config,
+    mailer: &Mailer,
+    whatsapp: &WhatsApp,
+) -> anyhow::Result<usize> {
     recover(pool).await?;
     let mut handled = 0;
     while handled < BATCH {
         let Some(job) = claim(pool).await? else {
             break;
         };
-        deliver(pool, config, mailer, job).await?;
+        deliver(pool, config, mailer, whatsapp, job).await?;
         handled += 1;
     }
     Ok(handled)
@@ -80,10 +88,11 @@ async fn claim(pool: &PgPool) -> sqlx::Result<Option<Job>> {
                 lease_until = now() + make_interval(secs => $1), attempts = attempts + 1,
                 updated_at = now()
          WHERE id = (SELECT id FROM notification_jobs
-                     WHERE state = 'queued' AND channel = 'email' AND available_at <= now()
+                     WHERE state = 'queued' AND available_at <= now()
                      ORDER BY available_at, id LIMIT 1 FOR UPDATE SKIP LOCKED)
-         RETURNING id, business_id, appointment_id, appointment_version, event_type, recipient, payload, dedupe_key, secret_ciphertext,
-                   secret_nonce, lease_token, attempts, max_attempts",
+         RETURNING id, business_id, client_id, channel, appointment_id, appointment_version,
+                   event_type, recipient, payload, dedupe_key, secret_ciphertext, secret_nonce,
+                   lease_token, attempts, max_attempts",
     )
     .bind(f64::from(LEASE_SECONDS))
     .fetch_optional(&mut *tx)
@@ -102,51 +111,125 @@ async fn claim(pool: &PgPool) -> sqlx::Result<Option<Job>> {
     Ok(job)
 }
 
-async fn deliver(pool: &PgPool, config: &Config, mailer: &Mailer, job: Job) -> anyhow::Result<()> {
-    let (state, result, code) = match render(pool, config, &job).await? {
-        Ok(mail) => match mailer.send(&mail).await {
-            Ok(()) => ("sent", "sent", None),
-            Err(SendError::Retry) if job.attempts < job.max_attempts => {
-                ("queued", "retry", Some("transient"))
+/// What one attempt led to.
+struct Outcome {
+    state: &'static str,
+    result: &'static str,
+    /// Sanitized: fixed words or a provider's numeric code.
+    error: Option<String>,
+    message_id: Option<String>,
+    retry_after: u64,
+}
+
+impl Outcome {
+    fn skipped(reason: &str) -> Self {
+        Self {
+            state: "skipped",
+            result: "skipped",
+            error: Some(reason.to_owned()),
+            message_id: None,
+            retry_after: 0,
+        }
+    }
+
+    fn of(job: &Job, sent: Result<Option<String>, Failure>) -> Self {
+        let (state, result, error, message_id, retry_after) = match sent {
+            Ok(id) => ("sent", "sent", None, id, 0),
+            Err(failure) => {
+                let (state, result, fallback) = match failure.kind {
+                    SendError::Retry if job.attempts < job.max_attempts => {
+                        ("queued", "retry", "transient")
+                    }
+                    SendError::Retry => ("failed", "failed", "attempts_exhausted"),
+                    SendError::Permanent => ("failed", "failed", "rejected"),
+                    SendError::Unknown => ("unknown", "unknown", "delivery_unknown"),
+                };
+                let code = failure.code.unwrap_or_else(|| fallback.to_owned());
+                (state, result, Some(code), None, failure.retry_after)
             }
-            Err(SendError::Retry) => ("failed", "failed", Some("attempts_exhausted")),
-            Err(SendError::Permanent) => ("failed", "failed", Some("rejected")),
-            Err(SendError::Unknown) => ("unknown", "unknown", Some("delivery_unknown")),
-        },
-        Err(reason) => ("skipped", "skipped", Some(reason)),
-    };
-    // Exponential backoff with jitter, only used when the job returns to the queue.
+        };
+        Self {
+            state,
+            result,
+            error,
+            message_id,
+            retry_after,
+        }
+    }
+}
+
+async fn attempt(
+    pool: &PgPool,
+    config: &Config,
+    mailer: &Mailer,
+    whatsapp: &WhatsApp,
+    job: &Job,
+) -> anyhow::Result<Outcome> {
+    if job.channel == "whatsapp" {
+        return Ok(match render_whatsapp(pool, config, job).await? {
+            Ok(message) => Outcome::of(job, whatsapp.send(&message).await.map(Some)),
+            Err(reason) => Outcome::skipped(reason),
+        });
+    }
+    Ok(match render(pool, config, job).await? {
+        Ok(mail) => {
+            let sent = mailer.send(&mail).await.map(|()| None);
+            Outcome::of(job, sent.map_err(Failure::from))
+        }
+        Err(reason) => Outcome::skipped(reason),
+    })
+}
+
+async fn deliver(
+    pool: &PgPool,
+    config: &Config,
+    mailer: &Mailer,
+    whatsapp: &WhatsApp,
+    job: Job,
+) -> anyhow::Result<()> {
+    let outcome = attempt(pool, config, mailer, whatsapp, &job).await?;
+    // Exponential backoff with jitter (or the provider's longer wait), used on requeue.
     let backoff =
         f64::from(30_u32 << job.attempts.clamp(0, 10)) + f64::from(rand::random::<u8>() % 30);
-    // The ciphertext survives only while another attempt is possible.
+    let delay = backoff.max(outcome.retry_after.min(86_400) as f64);
+    // Fenced by the lease token. The ciphertext survives only while a retry is possible.
     let updated = sqlx::query(
         "UPDATE notification_jobs SET state = $3, lease_token = NULL, lease_until = NULL,
                 available_at = CASE WHEN $3 = 'queued'
                                     THEN now() + make_interval(secs => $5) ELSE available_at END,
                 secret_ciphertext = CASE WHEN $3 = 'queued' THEN secret_ciphertext END,
                 secret_nonce = CASE WHEN $3 = 'queued' THEN secret_nonce END,
-                last_error_code = $4, updated_at = now()
+                last_error_code = $4, provider_message_id = $6, updated_at = now()
          WHERE id = $1 AND lease_token = $2",
     )
     .bind(job.id)
     .bind(job.lease_token)
-    .bind(state)
-    .bind(code)
-    .bind(backoff)
+    .bind(outcome.state)
+    .bind(&outcome.error)
+    .bind(delay)
+    .bind(&outcome.message_id)
     .execute(pool)
     .await?;
     if updated.rows_affected() == 1 {
         sqlx::query(
-            "UPDATE notification_attempts SET finished_at = now(), result = $3
+            "UPDATE notification_attempts SET finished_at = now(), result = $3, provider_code = $4
              WHERE job_id = $1 AND attempt_number = $2",
         )
         .bind(job.id)
         .bind(job.attempts)
-        .bind(result)
+        .bind(outcome.result)
+        .bind(&outcome.error)
         .execute(pool)
         .await?;
+        if let Some(message_id) = &outcome.message_id {
+            // A status callback may have overtaken this completion.
+            whatsapp::apply_recorded_statuses(pool, job.id, message_id).await?;
+        }
     }
-    tracing::info!(job_id = %job.id, event = %job.event_type, state, "notification processed");
+    tracing::info!(
+        job_id = %job.id, event = %job.event_type, channel = %job.channel,
+        state = outcome.state, "notification processed"
+    );
     Ok(())
 }
 
@@ -245,14 +328,24 @@ async fn token_usable(pool: &PgPool, event_type: &str, token: &str) -> anyhow::R
         .context("token check failed")
 }
 
-/// Built from the current appointment; a message about a superseded version is dropped.
-/// Never contains addresses, phone numbers or notes.
-async fn appointment_mail(
+struct Visit {
+    local_date: String,
+    local_start: String,
+    local_end: String,
+    timezone: String,
+    professional: String,
+    services: String,
+    minutes: i32,
+    link: String,
+}
+
+/// Built from the current appointment; a message about a superseded version or a
+/// started visit is dropped. Never contains addresses, phone numbers or notes.
+async fn current_visit(
     pool: &PgPool,
     config: &Config,
     job: &Job,
-    business: &str,
-) -> anyhow::Result<Result<(String, String), &'static str>> {
+) -> anyhow::Result<Result<Visit, &'static str>> {
     let Some((business_id, id)) = job.business_id.zip(job.appointment_id) else {
         return Ok(Err("no_appointment"));
     };
@@ -264,12 +357,14 @@ async fn appointment_mail(
         String,
         String,
         Vec<String>,
+        i32,
     );
     let row: Option<Row> = sqlx::query_as(
         "SELECT a.version, a.status, a.start_at, a.end_at, a.timezone, a.professional_name,
                 ARRAY(SELECT service_name_snapshot FROM appointment_items i
                       WHERE i.business_id = a.business_id AND i.appointment_id = a.id
-                      ORDER BY position)
+                      ORDER BY position),
+                a.total_service_minutes
          FROM appointments a WHERE a.business_id = $1 AND a.id = $2",
     )
     .bind(business_id)
@@ -277,7 +372,7 @@ async fn appointment_mail(
     .fetch_optional(pool)
     .await
     .context("appointment lookup failed")?;
-    let Some((version, status, start, end, timezone, professional, services)) = row else {
+    let Some((version, status, start, end, timezone, professional, services, minutes)) = row else {
         return Ok(Err("no_appointment"));
     };
     let expected = if job.event_type == APPOINTMENT_CANCELLED {
@@ -294,6 +389,42 @@ async fn appointment_mail(
     let tz: chrono_tz::Tz = timezone
         .parse()
         .map_err(|_| anyhow::anyhow!("invalid appointment timezone"))?;
+    Ok(Ok(Visit {
+        local_date: start.with_timezone(&tz).format("%d/%m/%Y").to_string(),
+        local_start: start.with_timezone(&tz).format("%H:%M").to_string(),
+        local_end: end.with_timezone(&tz).format("%H:%M").to_string(),
+        services: services.join(", "),
+        link: format!("{}cuenta/citas/{id}", config.public_base_url),
+        timezone,
+        professional,
+        minutes,
+    }))
+}
+
+async fn appointment_mail(
+    pool: &PgPool,
+    config: &Config,
+    job: &Job,
+    business: &str,
+) -> anyhow::Result<Result<(String, String), &'static str>> {
+    let visit = match current_visit(pool, config, job).await? {
+        Ok(visit) => visit,
+        Err(reason) => return Ok(Err(reason)),
+    };
+    // The address may have changed since the job was written.
+    let current: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM clients WHERE business_id = $1 AND id = $2
+             AND status <> 'anonymized' AND email = $3)",
+    )
+    .bind(job.business_id)
+    .bind(job.client_id)
+    .bind(&job.recipient)
+    .fetch_one(pool)
+    .await
+    .context("recipient check failed")?;
+    if !current {
+        return Ok(Err("recipient_changed"));
+    }
     let (subject, lead) = match job.event_type.as_str() {
         APPOINTMENT_CONFIRMED => ("Su cita está confirmada", "Su cita quedó confirmada."),
         APPOINTMENT_RESCHEDULED => (
@@ -304,13 +435,62 @@ async fn appointment_mail(
         _ => ("Recordatorio de su cita", "Le recordamos su próxima cita."),
     };
     let body = format!(
-        "{lead}\n\n{business}\nFecha: {}\nHora: {} a {} ({timezone})\nServicios: {}\n\
-         Profesional: {professional}\n\nDetalle:\n{}cuenta/citas/{id}\n",
-        start.with_timezone(&tz).format("%d/%m/%Y"),
-        start.with_timezone(&tz).format("%H:%M"),
-        end.with_timezone(&tz).format("%H:%M"),
-        services.join(", "),
-        config.public_base_url,
+        "{lead}\n\n{business}\nFecha: {}\nHora: {} a {} ({})\nServicios: {} ({} min)\n\
+         Profesional: {}\n\nDetalle:\n{}\n",
+        visit.local_date,
+        visit.local_start,
+        visit.local_end,
+        visit.timezone,
+        visit.services,
+        visit.minutes,
+        visit.professional,
+        visit.link,
     );
     Ok(Ok((format!("{subject} - {business}"), body)))
+}
+
+/// Consent, verification and destination are rechecked right before the provider call.
+async fn render_whatsapp(
+    pool: &PgPool,
+    config: &Config,
+    job: &Job,
+) -> anyhow::Result<Result<whatsapp::Message, &'static str>> {
+    let Some((business_id, client_id)) = job.business_id.zip(job.client_id) else {
+        return Ok(Err("no_recipient"));
+    };
+    let template = match job.event_type.as_str() {
+        APPOINTMENT_CONFIRMED => Template::Confirmation,
+        APPOINTMENT_RESCHEDULED => Template::Rescheduled,
+        APPOINTMENT_CANCELLED => Template::Cancelled,
+        APPOINTMENT_REMINDER => Template::Reminder,
+        _ => return Ok(Err("unknown_event")),
+    };
+    let mut conn = pool.acquire().await?;
+    let to = match whatsapp::destination(&mut conn, config, business_id, client_id).await? {
+        Ok(to) => to,
+        Err(reason) => return Ok(Err(reason)),
+    };
+    drop(conn);
+    if job.recipient.as_deref() != Some(to.as_str()) {
+        return Ok(Err("recipient_changed"));
+    }
+    let visit = match current_visit(pool, config, job).await? {
+        Ok(visit) => visit,
+        Err(reason) => return Ok(Err(reason)),
+    };
+    let business = job.payload["business"].as_str().unwrap_or("Reservas");
+    Ok(Ok(whatsapp::Message {
+        job_id: job.id,
+        to,
+        template,
+        // Positional template variables {{1}} to {{6}}.
+        parameters: vec![
+            business.to_owned(),
+            format!("{} ({} min)", visit.services, visit.minutes),
+            visit.local_date,
+            format!("{} a {}", visit.local_start, visit.local_end),
+            visit.professional,
+            visit.link,
+        ],
+    }))
 }

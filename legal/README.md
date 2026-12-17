@@ -34,6 +34,7 @@ Names are design intent; Claude must inspect actual Set-Cookie/storage/network a
 |---|---|---|---|
 | __Host-session (local/prod HTTPS; optional HTTP-only dev separate name) | opaque auth session | essential | idle 8h; absolute 7d, server managed, revoke on logout |
 | __Host-auth-flow (local/prod HTTPS; optional HTTP-only dev separate name) | pre-auth CSRF/OIDC browser binding | essential | max 10min |
+| __Host-preauth (HTTPS) | CSRF binding before sign-in | essential | 10min |
 | cookie_preferences | remember optional choices/notice version | essential preference | suggested 180d, review |
 | optional theme preference (only if introduced) | UI preference | functional | disclose actual lifetime |
 | analytics/marketing | none in MVP | optional | not set, no trackers |

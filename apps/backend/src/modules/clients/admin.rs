@@ -52,6 +52,10 @@ pub fn routes() -> Router<AppState> {
             "/b/{slug}/admin/clients/{id}/preferences/whatsapp",
             put(whatsapp),
         )
+        .route(
+            "/b/{slug}/admin/clients/{id}/preferences/whatsapp/verification",
+            put(verification),
+        )
 }
 
 #[derive(OpenApi)]
@@ -66,7 +70,8 @@ pub fn routes() -> Router<AppState> {
     add_note,
     edit_note,
     delete_note,
-    whatsapp
+    whatsapp,
+    verification
 ))]
 pub struct Api;
 
@@ -731,6 +736,10 @@ async fn add_note(
     let mut tx = state.pool.begin().await?;
     note_access(&mut tx, &staff, id, NOTES_WRITE).await?;
     let text = body.text()?;
+    // Nothing new is recorded about an erased person.
+    if lock(&mut tx, staff.business.id, id).await?.1 == "anonymized" {
+        return Err(ApiError::InvalidTransition);
+    }
     let note_id: Uuid = sqlx::query_scalar(
         "INSERT INTO client_notes (business_id, client_id, author_membership_id, body)
          VALUES ($1, $2, $3, $4) RETURNING id",
@@ -903,7 +912,7 @@ async fn whatsapp(
         business_id,
         client_id: id,
         user_id: linked,
-        actor_user_id: staff.user_id,
+        actor_user_id: Some(staff.user_id),
         source: "staff_recorded",
         evidence: json!({ "method": body.evidence_method }),
     };
@@ -916,6 +925,86 @@ async fn whatsapp(
         "client",
         id,
         json!({ "granted": body.granted }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WhatsappVerificationRequest {
+    /// False withdraws a verification.
+    verified: bool,
+    /// The number whose ownership was confirmed; must equal the stored one.
+    phone: Option<String>,
+    /// How ownership was confirmed; required to verify.
+    method: Option<EvidenceMethod>,
+}
+
+/// Staff-assisted proof that the client controls the number. Consent is separate.
+#[utoipa::path(put, path = "/api/v1/b/{slug}/admin/clients/{id}/preferences/whatsapp/verification",
+    tag = "crm", operation_id = "setClientWhatsappVerification",
+    params(("slug" = String, Path), ("id" = Uuid, Path)), request_body = WhatsappVerificationRequest,
+    responses((status = 204), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody),
+              (status = 409, body = ErrorBody), (status = 422, body = ErrorBody)))]
+async fn verification(
+    State(state): State<AppState>,
+    staff: Staff,
+    ApiPath((_, id)): ApiPath<(String, Uuid)>,
+    ApiJson(body): ApiJson<WhatsappVerificationRequest>,
+) -> Result<StatusCode, ApiError> {
+    staff.require(perm::CLIENTS_WRITE_ALL)?;
+    let business_id = staff.business.id;
+    let mut tx = state.pool.begin().await?;
+    let (_, status, _) = lock(&mut tx, business_id, id).await?;
+    let phone: Option<String> = sqlx::query_scalar(
+        "SELECT whatsapp_phone_e164 FROM clients WHERE business_id = $1 AND id = $2",
+    )
+    .bind(business_id)
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let verified = if body.verified {
+        if status != "active" {
+            return Err(ApiError::InvalidTransition);
+        }
+        let mut errors = Errors::default();
+        if phone.is_none() || body.phone != phone {
+            errors.add("phone", "mismatch");
+        }
+        if body.method.is_none() {
+            errors.add("method", "required");
+        }
+        errors.finish()?;
+        phone
+    } else {
+        cancel_queued_whatsapp(&mut tx, business_id, id, "verification_withdrawn").await?;
+        None
+    };
+    sqlx::query(
+        "INSERT INTO client_contact_preferences
+             (business_id, client_id, verification_state, verified_phone_e164, verified_at)
+         VALUES ($1, $2, CASE WHEN $3::text IS NULL THEN 'unverified' ELSE 'verified' END, $3,
+                 CASE WHEN $3::text IS NULL THEN NULL ELSE now() END)
+         ON CONFLICT (business_id, client_id) DO UPDATE SET
+             verification_state = EXCLUDED.verification_state,
+             verified_phone_e164 = EXCLUDED.verified_phone_e164,
+             verified_at = EXCLUDED.verified_at, revised_at = now()",
+    )
+    .bind(business_id)
+    .bind(id)
+    .bind(verified)
+    .execute(&mut *tx)
+    .await?;
+    audit::record(
+        &mut tx,
+        business_id,
+        Some(staff.user_id),
+        "client.whatsapp_verification_changed",
+        "client",
+        id,
+        json!({ "verified": body.verified, "method": body.method }),
     )
     .await?;
     tx.commit().await?;

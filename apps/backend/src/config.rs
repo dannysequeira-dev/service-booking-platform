@@ -63,6 +63,10 @@ pub struct EmailConfig {
 pub struct OidcConfig {
     pub client_id: String,
     pub client_secret: Secret,
+    /// Discovery base: `{issuer}/.well-known/openid-configuration`.
+    pub issuer: String,
+    /// A non-production stand-in replaces the real provider (plain HTTP allowed).
+    pub mock: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -284,15 +288,25 @@ impl Config {
         }
 
         let email = email_config(&mut s, production);
-        let google_oidc = oidc_config(&mut s, "GOOGLE", production);
-        let microsoft_oidc = oidc_config(&mut s, "MICROSOFT", production);
+        let microsoft_tenant_mode = s.or("MICROSOFT_TENANT_MODE", "common");
+        if !["common", "organizations", "consumers"].contains(&microsoft_tenant_mode.as_str())
+            && uuid::Uuid::parse_str(&microsoft_tenant_mode).is_err()
+        {
+            s.fail("MICROSOFT_TENANT_MODE must be common, organizations, consumers or a tenant id");
+        }
+        let google_oidc = oidc_config(&mut s, "GOOGLE", "https://accounts.google.com", production);
+        let microsoft_login = "https://login.microsoftonline.com";
+        let microsoft_oidc =
+            oidc_config(&mut s, "MICROSOFT", microsoft_login, production).map(|mut oidc| {
+                oidc.issuer = format!("{}/{microsoft_tenant_mode}/v2.0", oidc.issuer);
+                oidc
+            });
         let whatsapp = whatsapp_config(&mut s, production);
         let worker = WorkerConfig {
             poll_seconds: s.number("WORKER_POLL_SECONDS", 5, 1, 60),
             max_attempts: s.number("WORKER_MAX_ATTEMPTS", 5, 1, 20),
         };
         let default_locale = s.or("APP_DEFAULT_LOCALE", "es-CR");
-        let microsoft_tenant_mode = s.or("MICROSOFT_TENANT_MODE", "common");
 
         let Some(public_base_url) = parsed.filter(|_| s.errors.is_empty()) else {
             return Err(ConfigError(s.errors));
@@ -395,7 +409,18 @@ fn smtp_config(s: &mut Source<'_>, production: bool) -> SmtpConfig {
     }
 }
 
-fn oidc_config(s: &mut Source<'_>, prefix: &str, production: bool) -> Option<OidcConfig> {
+fn oidc_config(
+    s: &mut Source<'_>,
+    prefix: &str,
+    real_issuer: &str,
+    production: bool,
+) -> Option<OidcConfig> {
+    let mock = s.optional(&format!("{prefix}_OIDC_ISSUER"));
+    if production && mock.is_some() {
+        s.fail(format!(
+            "{prefix}_OIDC_ISSUER override is not allowed in production"
+        ));
+    }
     if !s.flag(&format!("{prefix}_OIDC_ENABLED")) {
         return None;
     }
@@ -407,6 +432,12 @@ fn oidc_config(s: &mut Source<'_>, prefix: &str, production: bool) -> Option<Oid
     Some(OidcConfig {
         client_id,
         client_secret: Secret(client_secret),
+        mock: mock.is_some(),
+        issuer: mock
+            .as_deref()
+            .unwrap_or(real_issuer)
+            .trim_end_matches('/')
+            .to_owned(),
     })
 }
 
@@ -428,7 +459,7 @@ fn whatsapp_config(s: &mut Source<'_>, production: bool) -> WhatsAppConfig {
                 }
                 value
             };
-            WhatsAppConfig::Meta(Box::new(MetaWhatsAppConfig {
+            let meta = MetaWhatsAppConfig {
                 graph_api_version: get("GRAPH_API_VERSION"),
                 phone_number_id: get("PHONE_NUMBER_ID"),
                 access_token: Secret(get("ACCESS_TOKEN")),
@@ -439,7 +470,22 @@ fn whatsapp_config(s: &mut Source<'_>, production: bool) -> WhatsAppConfig {
                 template_rescheduled: get("TEMPLATE_RESCHEDULED"),
                 template_cancelled: get("TEMPLATE_CANCELLED"),
                 template_reminder: get("TEMPLATE_REMINDER"),
-            }))
+            };
+            // Both become URL path segments.
+            let digits = |v: &str| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit());
+            let version = &meta.graph_api_version;
+            if !version.is_empty()
+                && !version
+                    .strip_prefix('v')
+                    .and_then(|v| v.split_once('.'))
+                    .is_some_and(|(major, minor)| digits(major) && digits(minor))
+            {
+                s.fail("WHATSAPP_GRAPH_API_VERSION must look like v00.0");
+            }
+            if !meta.phone_number_id.is_empty() && !digits(&meta.phone_number_id) {
+                s.fail("WHATSAPP_PHONE_NUMBER_ID must be numeric");
+            }
+            WhatsAppConfig::Meta(Box::new(meta))
         }
         _ => {
             s.fail("WHATSAPP_DRIVER must be disabled, fake or meta");
@@ -532,6 +578,26 @@ mod tests {
         ] {
             errors(development(), name, value);
         }
+    }
+
+    #[test]
+    fn mock_issuers_never_reach_production() {
+        for name in ["GOOGLE_OIDC_ISSUER", "MICROSOFT_OIDC_ISSUER"] {
+            assert!(errors(production(), name, "http://mock.test").contains(name));
+        }
+        errors(development(), "MICROSOFT_TENANT_MODE", "anyone");
+        let mut v = development();
+        v.extend(vars(&[
+            ("MICROSOFT_OIDC_ENABLED", "true"),
+            ("MICROSOFT_CLIENT_ID", "id"),
+            ("MICROSOFT_CLIENT_SECRET", "secret"),
+        ]));
+        let microsoft = Config::from_vars(&v).unwrap().microsoft_oidc.unwrap();
+        assert_eq!(
+            microsoft.issuer,
+            "https://login.microsoftonline.com/common/v2.0"
+        );
+        assert!(!microsoft.mock);
     }
 
     #[test]

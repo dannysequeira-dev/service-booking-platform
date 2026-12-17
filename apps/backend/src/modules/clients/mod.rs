@@ -116,11 +116,36 @@ pub async fn set_whatsapp(
         business_id,
         client_id,
         user_id: Some(user_id),
-        actor_user_id: user_id,
+        actor_user_id: Some(user_id),
         source,
         evidence: json!({}),
     };
     record_consent(conn, consent, grant).await
+}
+
+/// Opt-out received from the number itself.
+pub async fn opt_out_phone(conn: &mut PgConnection, phone: &str) -> sqlx::Result<()> {
+    let clients: Vec<(Uuid, Uuid, Option<Uuid>)> = sqlx::query_as(
+        "SELECT c.business_id, c.id, c.linked_user_id FROM clients c
+         JOIN client_contact_preferences p ON p.business_id = c.business_id AND p.client_id = c.id
+         WHERE c.whatsapp_phone_e164 = $1 AND p.whatsapp_enabled FOR UPDATE OF c",
+    )
+    .bind(phone)
+    .fetch_all(&mut *conn)
+    .await?;
+    for (business_id, client_id, user_id) in clients {
+        cancel_queued_whatsapp(conn, business_id, client_id, "consent_revoked").await?;
+        let consent = Consent {
+            business_id,
+            client_id,
+            user_id,
+            actor_user_id: None,
+            source: "whatsapp_opt_out",
+            evidence: json!({}),
+        };
+        record_consent(conn, consent, None).await?;
+    }
+    Ok(())
 }
 
 struct Consent<'a> {
@@ -128,7 +153,8 @@ struct Consent<'a> {
     client_id: Uuid,
     /// The account of the person, absent for offline records.
     user_id: Option<Uuid>,
-    actor_user_id: Uuid,
+    /// Absent when the number itself opted out.
+    actor_user_id: Option<Uuid>,
     source: &'a str,
     evidence: Value,
 }
@@ -192,7 +218,7 @@ pub async fn reset_whatsapp(
             business_id,
             client_id,
             user_id,
-            actor_user_id,
+            actor_user_id: Some(actor_user_id),
             source: reason,
             evidence: json!({}),
         };

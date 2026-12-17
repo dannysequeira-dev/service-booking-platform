@@ -15,10 +15,11 @@ use axum::{
 use booking_api::{
     app::{router, AppState},
     bootstrap,
-    config::{AppEnv, Config},
+    config::{AppEnv, Config, WhatsAppConfig},
     db,
     modules::notifications::{
         mail::{Mailer, Outgoing},
+        whatsapp::WhatsApp,
         worker,
     },
 };
@@ -82,6 +83,21 @@ pub async fn database() -> (PgPool, String) {
 }
 
 impl App {
+    /// Demo data with extra environment variables.
+    pub async fn configured(extra: &[(&str, &str)]) -> Self {
+        let (pool, url) = database().await;
+        let mut vars = variables(&url);
+        vars.extend(
+            extra
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned())),
+        );
+        bootstrap::seed_demo(&pool, AppEnv::Test)
+            .await
+            .expect("seed");
+        Self::with(pool, vars)
+    }
+
     /// Migrated database with the demo business and demo legal documents.
     pub async fn new() -> Self {
         let app = Self::empty().await;
@@ -121,7 +137,12 @@ impl App {
 
     pub async fn run_worker(&self) {
         let mailer = Mailer::Memory(self.sent.clone());
-        worker::process_due(&self.pool, &self.config, &mailer)
+        // Never the live adapter: tests point that one at a local server themselves.
+        let whatsapp = match self.config.whatsapp {
+            WhatsAppConfig::Meta(_) => WhatsApp::Fake,
+            ref other => WhatsApp::from_config(other).expect("whatsapp"),
+        };
+        worker::process_due(&self.pool, &self.config, &mailer, &whatsapp)
             .await
             .expect("worker");
     }
@@ -219,6 +240,7 @@ pub struct Reply {
     pub set_cookies: Vec<String>,
     pub retry_after: Option<String>,
     pub content_type: Option<String>,
+    pub location: Option<String>,
     pub bytes: Vec<u8>,
 }
 
@@ -300,6 +322,7 @@ impl Client<'_> {
         };
         let retry_after = text(header::RETRY_AFTER);
         let content_type = text(header::CONTENT_TYPE);
+        let location = text(header::LOCATION);
         let bytes = axum::body::to_bytes(response.into_body(), 16 << 20)
             .await
             .expect("body");
@@ -309,6 +332,7 @@ impl Client<'_> {
             set_cookies,
             retry_after,
             content_type,
+            location,
             bytes: bytes.to_vec(),
         }
     }
@@ -379,6 +403,37 @@ impl Client<'_> {
 }
 
 pub const OWNER: &str = "owner@example.test";
+
+/// Books a 45 minute cut with Ana on a Monday at least a week ahead, `hour` local time.
+pub async fn book(client: &mut Client<'_>, hour: u32) -> Value {
+    use chrono::{Datelike, Duration, TimeZone, Utc, Weekday};
+    use chrono_tz::America::Costa_Rica;
+    let mut date = Utc::now().with_timezone(&Costa_Rica).date_naive() + Duration::days(7);
+    while date.weekday() != Weekday::Mon {
+        date += Duration::days(1);
+    }
+    let start = Costa_Rica
+        .from_local_datetime(&date.and_hms_opt(hour, 0, 0).expect("time"))
+        .single()
+        .expect("local time")
+        .with_timezone(&Utc);
+    let service = client.app.service("Corte de pelo").await;
+    let professional = client.app.professional("Ana (demo)").await;
+    let path = format!(
+        "/b/{SLUG}/public/availability?serviceIds={service}&professionalId={professional}\
+         &fromLocalDate={date}&toLocalDate={date}"
+    );
+    let (status, availability) = client.get(&path).await;
+    assert_eq!(status, StatusCode::OK, "{availability}");
+    let body = json!({ "serviceIds": [service], "professionalId": professional,
+        "startAt": start, "quoteFingerprint": availability["quoteFingerprint"] });
+    let key = Uuid::new_v4().to_string();
+    let (status, body) = client
+        .idempotent(&format!("/b/{SLUG}/me/appointments"), &key, body)
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    body
+}
 
 pub fn admin(path: &str) -> String {
     format!("/b/{SLUG}/admin/{path}")

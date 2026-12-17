@@ -17,6 +17,10 @@ pub struct Me {
     pub email_verified: bool,
     /// True when a customer still has to verify or complete a profile.
     pub onboarding_required: bool,
+    /// Without a password, provider sign-in is the only way in.
+    pub has_password: bool,
+    /// `google` and/or `microsoft`.
+    pub linked_providers: Vec<String>,
     pub customer_profiles: Vec<CustomerProfileRef>,
     pub memberships: Vec<MembershipInfo>,
     pub csrf_token: String,
@@ -45,6 +49,14 @@ pub async fn load(state: &AppState, session: Session, csrf_token: String) -> Res
             .bind(session.user_id)
             .fetch_one(&state.pool)
             .await?;
+    let (has_password, linked_providers): (bool, Vec<String>) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM password_credentials WHERE user_id = $1),
+                ARRAY(SELECT DISTINCT provider FROM external_identities
+                      WHERE user_id = $1 ORDER BY provider)",
+    )
+    .bind(session.user_id)
+    .fetch_one(&state.pool)
+    .await?;
     let customer_profiles: Vec<CustomerProfileRef> = sqlx::query_as(
         "SELECT b.slug AS business_slug, c.profile_completed_at IS NOT NULL AS complete
          FROM clients c JOIN businesses b ON b.id = c.business_id
@@ -86,6 +98,8 @@ pub async fn load(state: &AppState, session: Session, csrf_token: String) -> Res
         display_name,
         email_verified: session.email_verified,
         onboarding_required,
+        has_password,
+        linked_providers,
         customer_profiles,
         memberships,
         csrf_token,

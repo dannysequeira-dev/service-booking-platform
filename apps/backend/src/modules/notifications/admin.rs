@@ -22,7 +22,8 @@ use crate::{
 
 /// A definite failure of a message that can still be rebuilt: identity mail loses its
 /// one-time secret when it fails, so it is re-requested instead.
-const RETRYABLE: &str = "state = 'failed' AND event_type LIKE 'appointment.%'";
+const RETRYABLE: &str =
+    "state = 'failed' AND event_type LIKE 'appointment.%' AND recipient IS NOT NULL";
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
@@ -113,7 +114,8 @@ pub async fn retry(
     // Attempt numbers stay unique, so the budget grows instead of the counter resetting.
     sqlx::query(
         "UPDATE notification_jobs SET state = 'queued', available_at = now(),
-                max_attempts = attempts + $3, last_error_code = NULL, updated_at = now()
+                max_attempts = attempts + $3, last_error_code = NULL,
+                provider_message_id = NULL, updated_at = now()
          WHERE business_id = $1 AND id = $2",
     )
     .bind(staff.business.id)

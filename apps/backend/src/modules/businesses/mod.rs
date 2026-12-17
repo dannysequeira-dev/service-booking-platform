@@ -15,6 +15,7 @@ use crate::{
         error::{ApiError, ErrorBody},
         extract::ApiPath,
     },
+    modules::notifications::whatsapp,
 };
 
 /// Paths are relative to `/api/v1`.
@@ -45,6 +46,8 @@ pub struct PublicBusiness {
     pub address: Option<String>,
     pub currency: String,
     pub buffer_minutes: i32,
+    /// `disabled` (hide the option), `simulated` (label it as a test) or `live`.
+    pub whatsapp: String,
     pub policy: PublicPolicy,
 }
 
@@ -71,7 +74,9 @@ async fn public(
             .bind(business.id)
             .fetch_one(&mut *conn)
             .await?;
+    let whatsapp = whatsapp::mode(&mut conn, &state.config, business.id).await?;
     Ok(Json(PublicBusiness {
+        whatsapp: whatsapp.to_owned(),
         name: business.display_name,
         locale: business.locale,
         timezone: policy.timezone.name().to_owned(),

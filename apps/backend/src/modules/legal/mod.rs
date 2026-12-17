@@ -1,11 +1,12 @@
 //! Published legal documents and versioned acceptance / consent evidence.
 
+mod admin;
 mod documents;
 
 use axum::{
     extract::State,
     http::StatusCode,
-    routing::{get, post},
+    routing::{get, post, put},
     Json, Router,
 };
 use serde::Deserialize;
@@ -30,10 +31,26 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/b/{slug}/legal/documents", get(list))
         .route("/b/{slug}/me/legal/acceptances", post(accept))
+        .route(
+            "/b/{slug}/admin/legal/documents",
+            get(admin::list).post(admin::create),
+        )
+        .route("/b/{slug}/admin/legal/documents/{id}", put(admin::update))
+        .route(
+            "/b/{slug}/admin/legal/documents/{id}/publish",
+            post(admin::publish),
+        )
 }
 
 #[derive(OpenApi)]
-#[openapi(paths(list, accept))]
+#[openapi(paths(
+    list,
+    accept,
+    admin::list,
+    admin::create,
+    admin::update,
+    admin::publish
+))]
 pub struct Api;
 
 #[derive(Deserialize, IntoParams)]

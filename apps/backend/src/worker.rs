@@ -4,7 +4,7 @@ use crate::{
     app::shutdown_signal,
     config::Config,
     db,
-    modules::notifications::{mail::Mailer, worker as notifications},
+    modules::notifications::{mail::Mailer, whatsapp::WhatsApp, worker as notifications},
 };
 
 pub const HEARTBEAT_MAX_AGE: Duration = Duration::from_secs(180);
@@ -17,6 +17,7 @@ pub fn heartbeat_path() -> PathBuf {
 pub async fn run(config: Arc<Config>) -> anyhow::Result<()> {
     let pool = db::connect(config.database_url.expose()).await?;
     let mailer = Mailer::from_config(&config.email)?;
+    let whatsapp = WhatsApp::from_config(&config.whatsapp)?;
     let mut ticker = tokio::time::interval(Duration::from_secs(config.worker.poll_seconds));
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let shutdown = shutdown_signal();
@@ -34,7 +35,9 @@ pub async fn run(config: Arc<Config>) -> anyhow::Result<()> {
                     tracing::warn!("worker heartbeat: cannot write heartbeat file");
                 }
                 // Error text may carry row data: log the fact only.
-                if notifications::process_due(&pool, &config, &mailer).await.is_err() {
+                if notifications::process_due(&pool, &config, &mailer, &whatsapp)
+                    .await
+                    .is_err() {
                     tracing::warn!("notification processing failed");
                 }
                 if purge(&pool).await.is_err() {
@@ -53,6 +56,12 @@ async fn purge(pool: &sqlx::PgPool) -> sqlx::Result<()> {
         "DELETE FROM rate_limits WHERE expires_at < now()",
         "DELETE FROM identity_tokens WHERE expires_at < now() - interval '1 day'",
         "DELETE FROM sessions WHERE absolute_expires_at < now() - interval '1 day'",
+        "DELETE FROM oidc_transactions WHERE expires_at < now() - interval '1 day'",
+        // Destinations are kept only as long as delivery can still be reconciled.
+        "UPDATE notification_jobs SET recipient = NULL
+         WHERE recipient IS NOT NULL AND state NOT IN ('queued', 'processing')
+           AND updated_at < now() - interval '7 days'",
+        "DELETE FROM notification_webhook_events WHERE received_at < now() - interval '90 days'",
     ] {
         sqlx::query(statement).execute(pool).await?;
     }

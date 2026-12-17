@@ -224,6 +224,7 @@ pub async fn activate(
     let Some(email) = first else {
         return Ok(());
     };
+    let mailbox_only = matches!(proof, Proof::Mailbox);
     match proof {
         Proof::Registrant { keep_session } => {
             sessions::revoke_others(conn, user_id, keep_session).await?;
@@ -233,10 +234,16 @@ pub async fn activate(
             discard_unproven(conn, user_id).await?;
         }
     }
-    sqlx::query("DELETE FROM external_identities WHERE user_id = $1")
-        .bind(user_id)
-        .execute(&mut *conn)
-        .await?;
+    // A registrant keeps the provider identity the account was created with; such an
+    // account has no password.
+    sqlx::query(
+        "DELETE FROM external_identities WHERE user_id = $1 AND ($2 OR EXISTS (
+             SELECT 1 FROM password_credentials WHERE user_id = $1))",
+    )
+    .bind(user_id)
+    .bind(mailbox_only)
+    .execute(&mut *conn)
+    .await?;
     notifications::enqueue_email(
         conn,
         config,

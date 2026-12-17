@@ -8,6 +8,7 @@ pub mod dashboard;
 pub mod identity;
 pub mod legal;
 pub mod notifications;
+pub mod privacy;
 pub mod scheduling;
 
 use axum::Router;
@@ -27,5 +28,6 @@ pub fn routes() -> Router<AppState> {
         .merge(identity::routes())
         .merge(legal::routes())
         .merge(notifications::routes())
+        .merge(privacy::routes())
         .merge(scheduling::routes())
 }
