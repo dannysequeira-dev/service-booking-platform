@@ -44,7 +44,7 @@ PostgreSQL, preserve immutable item snapshots and guard concurrent
 booking/reschedule. Test the supplied scenarios. Customer address/phone,
 names and verified email are required; WhatsApp opt-in is independent.
 
-Do not introduce microservices, Redis, payments, GitHub Actions or
+Do not introduce microservices, Redis, payments or
 unapproved scope. No push, merge, deployment, external account creation,
 paid service, destructive migration or sensitive-data exposure. Do not
 bypass permissions or TLS checks. Use synthetic fixtures only.

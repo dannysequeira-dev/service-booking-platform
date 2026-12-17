@@ -8,4 +8,4 @@
 
 ## Evidence and known gaps
 
-No GitHub Actions are required; do not mark unchecked work as passed.
+CI runs the same gate (docs/ci.md); do not mark unchecked work as passed.

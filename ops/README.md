@@ -2,7 +2,7 @@
 
 ## Same topology everywhere
 
-Docker Compose only runtime deployment mechanism; Linux containers (Docker Desktop on Windows/macOS, Docker Engine on Linux). Every runtime service has a pinned named versioned image. Same immutable application release images run local deployment simulation and production, changing runtime environment, mounted certificates and overlays only. No host runtime PostgreSQL/Rust/Node server/Nginx installation; no domains/certs/keys in image layers. No GitHub Actions.
+Docker Compose only runtime deployment mechanism; Linux containers (Docker Desktop on Windows/macOS, Docker Engine on Linux). Every runtime service has a pinned named versioned image. Same immutable application release images run local deployment simulation and production, changing runtime environment, mounted certificates and overlays only. No host runtime PostgreSQL/Rust/Node server/Nginx installation; no domains/certs/keys in image layers. CI (docs/ci.md) only verifies; it never publishes or deploys, and runtime needs nothing from GitHub.
 
 | Service | Image contract |
 |---|---|
@@ -59,4 +59,4 @@ Production uses same release images/base compose + compose.prod.yaml and explici
 
 ## Runtime and release
 
-Production fails closed for missing secrets, HTTPS origin/domain/cert mode, invalid provider config, unapproved legal docs at booking. Bound DB pools/storage; nightly encrypted DB + professional media backup; restore drill on separate test volume, document media consistency/deletion. Graphify/plugins dev only. Structured tracing request IDs/status/latency, no PII/secret/URI query; monitor job lag, worker heartbeat, collision, TLS expiry. Mandatory local quality and image gate; no GitHub Actions. No production without operator/counsel approval, real provider tests/credentials. See docs/07-delivery.md.
+Production fails closed for missing secrets, HTTPS origin/domain/cert mode, invalid provider config, unapproved legal docs at booking. Bound DB pools/storage; nightly encrypted DB + professional media backup; restore drill on separate test volume, document media consistency/deletion. Graphify/plugins dev only. Structured tracing request IDs/status/latency, no PII/secret/URI query; monitor job lag, worker heartbeat, collision, TLS expiry. Mandatory local quality and image gate, also run by GitHub Actions (docs/ci.md). No production without operator/counsel approval, real provider tests/credentials. See docs/07-delivery.md.

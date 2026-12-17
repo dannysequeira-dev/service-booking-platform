@@ -11,7 +11,7 @@ In GitHub > Settings > General:
 - Issues enabled; Wiki and Discussions off; Projects optional.
 - Squash merge only; disable merge commits and rebase merging; automatically delete merged head branches.
 - Do not add a README/license from the GitHub UI if the remote is still empty; the blueprint has its own README.
-- Settings > Actions > General: Disable actions; Save. No workflow definitions are included.
+- Settings > Actions > General: allow actions from GitHub and `pnpm/action-setup` only, default workflow permissions read-only, and require approval for outside-collaborator pull requests. (Updated 2026-12-16; the original blueprint disabled Actions. See docs/ci.md.)
 - Settings > Security / Advanced Security (label may vary): turn on available secret scanning, push protection, dependency graph and dependency alerts. Do not turn on automatic dependency-update PRs by default.
 
 ## 2. Load the blueprint
@@ -49,7 +49,7 @@ Settings > Rules > Rulesets > New branch ruleset (or classic branch protection w
 - Block force pushes and restrict deletions.
 - Require a pull request before merging; set required approvals to 0 during solo development (do not add an approval rule that blocks the only owner).
 - Require linear history; allow only squash merge via repository settings.
-- No required GitHub Actions/status checks while quality evidence is local. Do not configure a check name that does not exist.
+- After the `quality` job has passed on GitHub at least once, the owner may make it a required status check. Do not configure a check name that does not exist.
 - Do not add restrict-updates or broad bypass rules. Do not apply this to feature branches.
 - Review effective rules and the default branch main before leaving settings. If the account cannot use rulesets, use equivalent protections where available and record exceptions.
 
