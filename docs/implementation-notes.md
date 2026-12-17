@@ -17,7 +17,7 @@ Source of truth stays CLAUDE.md, AGENTS.md, docs/ and contracts/. This file fixe
 
 ## Rust dependencies (pinned major lines; the newer majors are deliberately deferred)
 axum 0.8, tokio 1, tower 0.5, tower-http 0.6, sqlx 0.8 (postgres, runtime-tokio, tls-rustls, uuid, chrono, json, migrate),
-serde 1, serde_json 1, tracing 0.1, tracing-subscriber 0.3, utoipa 5, argon2 0.5, openidconnect 4, reqwest 0.12 (rustls),
+serde 1, serde_json 1, tracing 0.1, tracing-subscriber 0.3, utoipa 5, argon2 0.5, jsonwebtoken 12 (aws-lc) for OIDC, reqwest 0.12 (rustls),
 lettre 0.11, chrono 0.4, chrono-tz 0.10, uuid 1, image 0.25, aes-gcm 0.10, hmac 0.12, sha2 0.10, rand 0.8, clap 4,
 thiserror 2, anyhow 1, subtle 2, base64 0.22, url 2.
 SQL uses runtime `sqlx::query`/`query_as` (no compile-time macros, so no live DB is needed to build); every query path is covered by a real-PostgreSQL integration test.
